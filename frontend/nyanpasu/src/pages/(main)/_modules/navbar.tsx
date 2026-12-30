@@ -18,7 +18,7 @@ import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { SidebarProvider } from '@nyanpasu/ui/slider-sidebar'
 import { m } from '@/paraglide/messages'
 import type { FileRoutesByTo } from '@/route-tree.gen'
-import { useMetaProxies } from '@nyanpasu/query'
+import { useClashProxies } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 import {
   Link,
@@ -78,7 +78,7 @@ function NavbarButton<
 const ProxiesNavbarButton = (): ReactElement => {
   const {
     proxies: { data: proxies },
-  } = useMetaProxies()
+  } = useClashProxies()
 
   const fristGroup = proxies?.groups[0]?.name
 
