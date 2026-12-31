@@ -98,6 +98,34 @@ impl FeatureSupport for crate::kind::ClashCoreKind {
                 Feature::UnixSocketIpc => since(&MIHOMO_UNIX, version),
                 Feature::DisableTcpController => Support::No,
             },
+            crate::kind::ClashCoreKind::ClashRust => match feature {
+                Feature::NamedPipeIpc => since(&CLASH_RS_PIPE, version),
+                Feature::NamedPipeSecurityDescriptor => Support::No,
+                Feature::UnixSocketIpc => since(&CLASH_RS_UNIX, version),
+                Feature::DisableTcpController => Support::No,
+            },
+            // Clash Premium only ever exposed `external-controller` over TCP.
+            crate::kind::ClashCoreKind::ClashPremium => match feature {
+                Feature::NamedPipeIpc
+                | Feature::UnixSocketIpc
+                | Feature::DisableTcpController
+                | Feature::NamedPipeSecurityDescriptor => Support::No,
+            },
+            // meow-rs advertises `--ext-ctl-unix` and `--ext-ctl-pipe` in
+            // `--help`, but only for mihomo CLI compatibility: both `bail!`
+            // with "not yet supported" before startup (meow-app/src/main.rs,
+            // v0.18.0 and current `main`). Passing either is therefore *worse*
+            // than unsupported — it aborts the core instead of degrading, so
+            // this must never resolve to `Yes` on the strength of the flag
+            // existing. There is no YAML counterpart either: `raw.rs` has only
+            // `external-controller`, parsed into a `SocketAddr`, and the repo
+            // contains no `UnixListener` at all.
+            crate::kind::ClashCoreKind::Meow => match feature {
+                Feature::NamedPipeIpc
+                | Feature::UnixSocketIpc
+                | Feature::DisableTcpController
+                | Feature::NamedPipeSecurityDescriptor => Support::No,
+            },
         }
     }
 }
@@ -136,6 +164,10 @@ mod tests {
         assert_eq!(
             ClashCoreKind::Mihomo.supports(feature, Some(&CoreVersion::Nightly)),
             Support::Yes
+        );
+        assert_eq!(
+            ClashCoreKind::ClashRust.supports(feature, Some(&CoreVersion::Nightly)),
+            Support::No
         );
         assert_eq!(
             serde_json::to_string(&feature).unwrap(),
@@ -218,6 +250,18 @@ mod tests {
                 "1.18.3",
                 "1.18.4",
             ),
+            (
+                ClashCoreKind::ClashRust,
+                Feature::NamedPipeIpc,
+                "0.9.6",
+                "0.9.7",
+            ),
+            (
+                ClashCoreKind::ClashRust,
+                Feature::UnixSocketIpc,
+                "0.9.0",
+                "0.9.1",
+            ),
         ] {
             assert!(
                 matches!(
@@ -243,6 +287,16 @@ mod tests {
             Support::Yes
         ));
         assert!(matches!(
+            ClashCoreKind::ClashRust
+                .supports(Feature::NamedPipeIpc, version("0.9.7-alpha.1").as_ref()),
+            Support::Yes
+        ));
+        assert!(matches!(
+            ClashCoreKind::ClashRust
+                .supports(Feature::NamedPipeIpc, version("0.9.6-alpha.1").as_ref()),
+            Support::No
+        ));
+        assert!(matches!(
             ClashCoreKind::Mihomo.supports(Feature::NamedPipeIpc, Some(&CoreVersion::Unknown)),
             Support::No
         ));
@@ -259,9 +313,33 @@ mod tests {
     }
 
     #[test]
+    fn tcp_only_cores_never_support_local_ipc() {
+        for kind in [ClashCoreKind::ClashPremium, ClashCoreKind::Meow] {
+            for feature in [
+                Feature::NamedPipeIpc,
+                Feature::UnixSocketIpc,
+                Feature::DisableTcpController,
+            ] {
+                assert!(matches!(kind.supports(feature, None), Support::No));
+                assert!(matches!(
+                    kind.supports(feature, version("99.0.0").as_ref()),
+                    Support::No
+                ));
+                assert!(matches!(
+                    kind.supports(feature, Some(&CoreVersion::Nightly)),
+                    Support::No
+                ));
+            }
+        }
+    }
+
+    #[test]
     fn no_core_can_disable_its_tcp_controller_today() {
         for kind in [
             ClashCoreKind::Mihomo,
+            ClashCoreKind::ClashRust,
+            ClashCoreKind::ClashPremium,
+            ClashCoreKind::Meow,
         ] {
             assert!(matches!(
                 kind.supports(Feature::DisableTcpController, Some(&CoreVersion::Nightly)),

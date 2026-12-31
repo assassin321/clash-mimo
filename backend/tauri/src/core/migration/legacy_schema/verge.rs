@@ -3,8 +3,20 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 pub enum ClashCore {
+    #[serde(rename = "clash", alias = "clash-premium")]
+    ClashPremium,
+    #[serde(rename = "clash-rs")]
+    ClashRs,
     #[serde(rename = "mihomo", alias = "clash-meta")]
     Mihomo,
+    #[serde(rename = "mihomo-alpha")]
+    MihomoAlpha,
+    #[serde(rename = "clash-rs-alpha")]
+    ClashRsAlpha,
+    #[serde(rename = "meow")]
+    Meow,
+    #[serde(rename = "meow-alpha")]
+    MeowAlpha,
 }
 
 impl Default for ClashCore {

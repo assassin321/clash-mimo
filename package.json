@@ -1,6 +1,6 @@
 {
   "name": "@nyanpasu/monorepo",
-  "version": "1.7.3",
+  "version": "1.7.2",
   "repository": "https://github.com/assassin321/clash-mimo.git",
   "license": "GPL-3.0",
   "type": "module",

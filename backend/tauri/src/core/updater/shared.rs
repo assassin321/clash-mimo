@@ -24,13 +24,37 @@ pub(super) fn is_alpha_version(version: &str) -> bool {
 }
 
 pub(crate) enum CoreTypeMeta {
+    ClashPremium(String),
     Mihomo(String),
+    MihomoAlpha,
+    ClashRs(String),
+    ClashRsAlpha,
+    Meow(String),
+    MeowAlpha(String),
 }
 
 pub(super) fn get_download_path(core_type: CoreTypeMeta, artifact: &str) -> String {
     match core_type {
         CoreTypeMeta::Mihomo(tag) => {
             format!("MetaCubeX/mihomo/releases/download/{tag}/{artifact}")
+        }
+        CoreTypeMeta::MihomoAlpha => {
+            format!("MetaCubeX/mihomo/releases/download/Prerelease-Alpha/{artifact}")
+        }
+        CoreTypeMeta::ClashRs(tag) => {
+            format!("ibigbug/clash-rs/releases/download/{tag}/{artifact}")
+        }
+        CoreTypeMeta::ClashRsAlpha => {
+            format!("ibigbug/clash-rs/releases/download/latest/{artifact}")
+        }
+        CoreTypeMeta::ClashPremium(tag) => {
+            format!("zhongfly/Clash-premium-backup/releases/download/{tag}/{artifact}")
+        }
+        CoreTypeMeta::Meow(tag) => {
+            format!("meow-rs/meow-rs/releases/download/{tag}/{artifact}")
+        }
+        CoreTypeMeta::MeowAlpha(_) => {
+            format!("meow-rs/meow-rs/releases/download/Prerelease-Alpha/{artifact}")
         }
     }
 }
@@ -39,4 +63,14 @@ pub(super) fn get_download_path(core_type: CoreTypeMeta, artifact: &str) -> Stri
 mod tests {
     use super::*;
 
+    #[test]
+    fn meow_alpha_uses_the_fixed_prerelease_tag() {
+        assert_eq!(
+            get_download_path(
+                CoreTypeMeta::MeowAlpha("alpha-3c27aca".into()),
+                "meow-alpha-3c27aca-aarch64-apple-darwin.tar.gz",
+            ),
+            "meow-rs/meow-rs/releases/download/Prerelease-Alpha/meow-alpha-3c27aca-aarch64-apple-darwin.tar.gz"
+        );
+    }
 }

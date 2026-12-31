@@ -96,6 +96,12 @@ export type ClashConnectionsSummary = {
 
 export type ClashCoreType =
   | 'mihomo'
+  | 'mihomo-alpha'
+  | 'clash-rs'
+  | 'clash-rs-alpha'
+  | 'clash'
+  | 'meow'
+  | 'meow-alpha'
 
 export type ClashWsEvent = {
   sequence: number

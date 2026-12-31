@@ -258,6 +258,15 @@ fn the_core_start_request_is_pinned() {
 fn every_core_type_tag_is_pinned() {
     let cases = [
         (ClashCoreType::Mihomo, r#"{"clash":"mihomo"}"#),
+        (ClashCoreType::MihomoAlpha, r#"{"clash":"mihomo-alpha"}"#),
+        (ClashCoreType::ClashRust, r#"{"clash":"clash-rs"}"#),
+        (
+            ClashCoreType::ClashRustAlpha,
+            r#"{"clash":"clash-rs-alpha"}"#,
+        ),
+        (ClashCoreType::ClashPremium, r#"{"clash":"clash"}"#),
+        (ClashCoreType::Meow, r#"{"clash":"meow"}"#),
+        (ClashCoreType::MeowAlpha, r#"{"clash":"meow-alpha"}"#),
     ];
     for (core, expected) in cases {
         assert_eq!(

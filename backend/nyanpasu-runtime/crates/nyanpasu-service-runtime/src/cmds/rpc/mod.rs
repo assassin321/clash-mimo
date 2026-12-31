@@ -17,12 +17,30 @@ use nyanpasu_utils::core::{ClashCoreType, CoreType};
 enum CoreTypeArg {
     #[value(name = "mihomo")]
     Mihomo,
+    #[value(name = "mihomo-alpha")]
+    MihomoAlpha,
+    #[value(name = "clash-rs")]
+    ClashRust,
+    #[value(name = "clash-rs-alpha")]
+    ClashRustAlpha,
+    #[value(name = "clash")]
+    ClashPremium,
+    #[value(name = "meow")]
+    Meow,
+    #[value(name = "meow-alpha")]
+    MeowAlpha,
 }
 
 impl From<CoreTypeArg> for CoreType {
     fn from(value: CoreTypeArg) -> Self {
         CoreType::Clash(match value {
             CoreTypeArg::Mihomo => ClashCoreType::Mihomo,
+            CoreTypeArg::MihomoAlpha => ClashCoreType::MihomoAlpha,
+            CoreTypeArg::ClashRust => ClashCoreType::ClashRust,
+            CoreTypeArg::ClashRustAlpha => ClashCoreType::ClashRustAlpha,
+            CoreTypeArg::ClashPremium => ClashCoreType::ClashPremium,
+            CoreTypeArg::Meow => ClashCoreType::Meow,
+            CoreTypeArg::MeowAlpha => ClashCoreType::MeowAlpha,
         })
     }
 }
@@ -175,6 +193,12 @@ mod tests {
     fn the_core_type_parser_accepts_every_kebab_case_name() {
         let cases = [
             ("mihomo", ClashCoreType::Mihomo),
+            ("mihomo-alpha", ClashCoreType::MihomoAlpha),
+            ("clash-rs", ClashCoreType::ClashRust),
+            ("clash-rs-alpha", ClashCoreType::ClashRustAlpha),
+            ("clash", ClashCoreType::ClashPremium),
+            ("meow", ClashCoreType::Meow),
+            ("meow-alpha", ClashCoreType::MeowAlpha),
         ];
         for (name, expected) in cases {
             assert_eq!(parse(name).unwrap(), CoreType::Clash(expected), "{name}");
@@ -199,6 +223,10 @@ mod tests {
             parse(r#"{"clash":"mihomo"}"#).unwrap(),
             CoreType::Clash(ClashCoreType::Mihomo)
         );
+        assert_eq!(
+            parse(r#"{"clash":"clash-rs-alpha"}"#).unwrap(),
+            CoreType::Clash(ClashCoreType::ClashRustAlpha)
+        );
         assert_eq!(parse(r#""singbox""#).unwrap(), CoreType::SingBox);
     }
 
@@ -219,6 +247,12 @@ mod tests {
             names,
             [
                 "mihomo",
+                "mihomo-alpha",
+                "clash-rs",
+                "clash-rs-alpha",
+                "clash",
+                "meow",
+                "meow-alpha"
             ]
         );
     }

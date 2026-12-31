@@ -12,12 +12,30 @@ use std::{borrow::Cow, ffi::OsStr};
 pub enum ClashCoreType {
     #[cfg_attr(feature = "serde", serde(rename = "mihomo"))]
     Mihomo,
+    #[cfg_attr(feature = "serde", serde(rename = "mihomo-alpha"))]
+    MihomoAlpha,
+    #[cfg_attr(feature = "serde", serde(rename = "clash-rs"))]
+    ClashRust,
+    #[cfg_attr(feature = "serde", serde(rename = "clash-rs-alpha"))]
+    ClashRustAlpha,
+    #[cfg_attr(feature = "serde", serde(rename = "clash"))]
+    ClashPremium,
+    #[serde(rename = "meow")]
+    Meow,
+    #[serde(rename = "meow-alpha")]
+    MeowAlpha,
 }
 
 impl AsRef<str> for ClashCoreType {
     fn as_ref(&self) -> &str {
         match self {
             ClashCoreType::Mihomo => "mihomo",
+            ClashCoreType::MihomoAlpha => "mihomo-alpha",
+            ClashCoreType::ClashRust => "clash-rs",
+            ClashCoreType::ClashRustAlpha => "clash-rs-alpha",
+            ClashCoreType::ClashPremium => "clash",
+            ClashCoreType::Meow => "meow",
+            ClashCoreType::MeowAlpha => "meow-alpha",
         }
     }
 }
@@ -39,13 +57,32 @@ impl ClashCoreType {
         let app_dir: Cow<'a, OsStr> = Cow::Owned(app_dir.as_ref().as_os_str().to_owned());
         let config_path: Cow<'a, OsStr> = Cow::Owned(config_path.as_ref().as_os_str().to_owned());
         match self {
-            ClashCoreType::Mihomo => vec![
+            ClashCoreType::Mihomo
+            | ClashCoreType::MihomoAlpha
+            | ClashCoreType::Meow
+            | ClashCoreType::MeowAlpha => vec![
                 Cow::Borrowed(OsStr::new("-m")),
                 Cow::Borrowed(OsStr::new("-d")),
                 app_dir,
                 Cow::Borrowed(OsStr::new("-f")),
                 config_path,
-            ]
+            ],
+            ClashCoreType::ClashRust | ClashCoreType::ClashRustAlpha => {
+                vec![
+                    Cow::Borrowed(OsStr::new("-d")),
+                    app_dir,
+                    Cow::Borrowed(OsStr::new("-c")),
+                    config_path,
+                ]
+            }
+            ClashCoreType::ClashPremium => {
+                vec![
+                    Cow::Borrowed(OsStr::new("-d")),
+                    app_dir,
+                    Cow::Borrowed(OsStr::new("-f")),
+                    config_path,
+                ]
+            }
         }
     }
 }
@@ -68,6 +105,24 @@ impl CoreType {
             CoreType::Clash(ClashCoreType::Mihomo) => {
                 constcat::concat!("mihomo", std::env::consts::EXE_SUFFIX)
             }
+            CoreType::Clash(ClashCoreType::MihomoAlpha) => {
+                constcat::concat!("mihomo-alpha", std::env::consts::EXE_SUFFIX)
+            }
+            CoreType::Clash(ClashCoreType::ClashRust) => {
+                constcat::concat!("clash-rs", std::env::consts::EXE_SUFFIX)
+            }
+            CoreType::Clash(ClashCoreType::ClashRustAlpha) => {
+                constcat::concat!("clash-rs-alpha", std::env::consts::EXE_SUFFIX)
+            }
+            CoreType::Clash(ClashCoreType::ClashPremium) => {
+                constcat::concat!("clash", std::env::consts::EXE_SUFFIX)
+            }
+            CoreType::Clash(ClashCoreType::Meow) => {
+                constcat::concat!("meow", std::env::consts::EXE_SUFFIX)
+            }
+            CoreType::Clash(ClashCoreType::MeowAlpha) => {
+                constcat::concat!("meow-alpha", std::env::consts::EXE_SUFFIX)
+            }
             CoreType::SingBox => {
                 constcat::concat!("singbox", std::env::consts::EXE_SUFFIX)
             }
@@ -77,6 +132,12 @@ impl CoreType {
     pub fn get_supported_cores() -> &'static [CoreType] {
         &[
             CoreType::Clash(ClashCoreType::Mihomo),
+            CoreType::Clash(ClashCoreType::MihomoAlpha),
+            CoreType::Clash(ClashCoreType::ClashRust),
+            CoreType::Clash(ClashCoreType::ClashRustAlpha),
+            CoreType::Clash(ClashCoreType::ClashPremium),
+            CoreType::Clash(ClashCoreType::Meow),
+            CoreType::Clash(ClashCoreType::MeowAlpha),
             // CoreType::SingBox,
         ]
     }

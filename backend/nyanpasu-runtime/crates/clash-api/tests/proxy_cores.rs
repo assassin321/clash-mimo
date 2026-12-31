@@ -1,5 +1,5 @@
 //! Read-only group discovery against explicitly supplied local core binaries.
-//! Run with MIHOMO_BIN; no downloads or system proxy changes.
+//! Run with MIHOMO_BIN, MEOW_BIN and CLASH_RS_BIN; no downloads or system proxy changes.
 use clash_api::{Client, Host, ProxyName};
 use std::{
     collections::BTreeSet,
@@ -19,10 +19,12 @@ impl Drop for Core {
 }
 
 #[tokio::test]
-#[ignore = "requires MIHOMO_BIN"]
+#[ignore = "requires MIHOMO_BIN, MEOW_BIN and CLASH_RS_BIN"]
 async fn runtime_group_lists_and_proxy_inference_match_real_cores() {
     for (variable, lists_groups) in [
         ("MIHOMO_BIN", true),
+        ("MEOW_BIN", true),
+        ("CLASH_RS_BIN", false),
     ] {
         let binary = std::env::var_os(variable).expect(variable);
         let home = tempfile::tempdir().unwrap();

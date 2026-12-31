@@ -23,8 +23,36 @@ name = 'mihomo'
 kind = 'sidecar'
 homepage = 'https://github.com/MetaCubeX/mihomo'
 license = 'GPL-3.0-only'
-bundles = ['sidecar/mihomo']
+bundles = ['sidecar/mihomo', 'sidecar/mihomo-alpha']
 notes = 'License of the Meta and Alpha release branches.'
+
+[[component]]
+name = 'clash-rs'
+kind = 'sidecar'
+homepage = 'https://github.com/ibigbug/clash-rs'
+license = 'Apache-2.0'
+license-files = [
+  'licenses/clash-rs-LICENSE.txt',
+  'licenses/clash-rs-NOTICE.txt'
+]
+bundles = ['sidecar/clash-rs', 'sidecar/clash-rs-alpha']
+notes = 'License and notice at commit 39282d29e421; the notice puts builds with the tuic feature under GPL-3.0.'
+
+[[component]]
+name = 'meow'
+kind = 'sidecar'
+homepage = 'https://github.com/meow-rs/meow-rs'
+license = 'MIT'
+license-files = ['licenses/meow-LICENSE.txt']
+bundles = ['sidecar/meow', 'sidecar/meow-alpha']
+notes = 'License at commit daafe055421b.'
+
+[[component]]
+name = 'Clash Premium'
+kind = 'sidecar'
+homepage = 'https://github.com/zhongfly/Clash-premium-backup'
+bundles = ['sidecar/clash']
+notes = 'Closed-source; the upstream publishes no license.'
 
 [[component]]
 name = 'mimo-service'

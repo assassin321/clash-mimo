@@ -716,6 +716,11 @@ async fn status_bridge(
 fn core_kind(core_type: &CoreType) -> Result<CoreKind, anyhow::Error> {
     match core_type {
         CoreType::Clash(ClashCoreType::Mihomo | ClashCoreType::MihomoAlpha) => Ok(CoreKind::Mihomo),
+        CoreType::Clash(ClashCoreType::ClashRust | ClashCoreType::ClashRustAlpha) => {
+            Ok(CoreKind::ClashRust)
+        }
+        CoreType::Clash(ClashCoreType::ClashPremium) => Ok(CoreKind::ClashPremium),
+        CoreType::Clash(ClashCoreType::Meow | ClashCoreType::MeowAlpha) => Ok(CoreKind::Meow),
         CoreType::SingBox => anyhow::bail!("sing-box is not a supported core"),
     }
 }
@@ -1167,6 +1172,12 @@ mod tests {
     fn core_types_map_onto_manager_kinds() {
         let cases = [
             (ClashCoreType::Mihomo, CoreKind::Mihomo),
+            (ClashCoreType::MihomoAlpha, CoreKind::Mihomo),
+            (ClashCoreType::ClashRust, CoreKind::ClashRust),
+            (ClashCoreType::ClashRustAlpha, CoreKind::ClashRust),
+            (ClashCoreType::ClashPremium, CoreKind::ClashPremium),
+            (ClashCoreType::Meow, CoreKind::Meow),
+            (ClashCoreType::MeowAlpha, CoreKind::Meow),
         ];
         for (core_type, expected) in cases {
             assert_eq!(core_kind(&CoreType::Clash(core_type)).unwrap(), expected);

@@ -237,6 +237,9 @@ impl LogParser {
     ) -> Option<ParsedLine> {
         match self.kind {
             CoreKind::Mihomo => parse_mihomo(line),
+            CoreKind::Meow => parse_meow(line),
+            CoreKind::ClashRust => parse_clash_rs(line, observed_at),
+            CoreKind::ClashPremium => parse_premium(line, observed_at, &mut self.premium_clock),
         }
     }
 
@@ -472,6 +475,29 @@ fn scan_logfmt(line: &str) -> Option<Vec<(String, String)>> {
         fields.push((key, value));
     }
     Some(fields)
+}
+
+/// tracing-subscriber's default layout:
+/// `<RFC3339 UTC> <right-aligned level> <target>: message`.
+fn parse_meow(line: &str) -> Option<ParsedLine> {
+    let (raw_time, rest) = take_token(line)?;
+    let (level, rest) = take_token(rest)?;
+    let level = parse_level(level)?;
+    let (target, message) = rest.split_once(": ")?;
+    if target.is_empty() {
+        return None;
+    }
+    Some(ParsedLine {
+        timestamp: Some(LogTimestamp {
+            unix_ms: parse_rfc3339_ms(raw_time),
+            raw: raw_time.to_owned(),
+            inferred: false,
+        }),
+        level,
+        target: Some(target.to_owned()),
+        message: message.to_owned(),
+        fields: Vec::new(),
+    })
 }
 
 /// `<timestamp> <LEVEL> [ThreadId(N)] [target] <file:line>: message`. The two
@@ -761,6 +787,342 @@ mod tests {
     }
 
     #[test]
+    fn parses_premium_pretty_print() {
+        let mmdb = parse_one(
+            CoreKind::ClashPremium,
+            LogStream::Stdout,
+            "00:16:30 INF [MMDB] can't find DB, start download path=C:/.../Country.mmdb",
+            "2026-07-29T00:16:31+08:00",
+        );
+        assert_eq!(mmdb.level, LogLevel::Info);
+        assert_eq!(mmdb.target.as_deref(), Some("MMDB"));
+        assert_eq!(
+            mmdb.message,
+            "can't find DB, start download path=C:/.../Country.mmdb"
+        );
+        assert!(mmdb.fields.is_empty());
+        let timestamp = mmdb.timestamp.expect("premium prints a time of day");
+        assert!(timestamp.inferred);
+        assert_eq!(timestamp.raw, "00:16:30");
+        assert_eq!(timestamp.unix_ms, unix_ms("2026-07-29T00:16:30+08:00"));
+
+        let inbound = parse_one(
+            CoreKind::ClashPremium,
+            LogStream::Stdout,
+            "00:16:33 INF inbound create success inbound=mixed addr=127.0.0.1:17890 network=tcp",
+            "2026-07-29T00:16:34+08:00",
+        );
+        assert_eq!(inbound.target, None);
+        assert_eq!(
+            inbound.message,
+            "inbound create success inbound=mixed addr=127.0.0.1:17890 network=tcp"
+        );
+
+        let fatal = parse_one(
+            CoreKind::ClashPremium,
+            LogStream::Stdout,
+            "00:17:26 FTL [Config] parse config failed error=yaml: line 2: did not find expected node content",
+            "2026-07-29T00:17:27+08:00",
+        );
+        assert_eq!(fatal.level, LogLevel::Fatal);
+        assert_eq!(fatal.target.as_deref(), Some("Config"));
+        assert_eq!(
+            fatal.message,
+            "parse config failed error=yaml: line 2: did not find expected node content"
+        );
+
+        let unknown = parse_one(
+            CoreKind::ClashPremium,
+            LogStream::Stdout,
+            "00:17:26 ??? unlabelled record",
+            "2026-07-29T00:17:27+08:00",
+        );
+        assert_eq!(unknown.level, LogLevel::Info);
+        assert_eq!(unknown.message, "unlabelled record");
+    }
+
+    #[test]
+    fn premium_rolls_over_midnight_but_ignores_small_backward_drift() {
+        let mut parser = LogParser::new(CoreKind::ClashPremium, 1);
+        let before = collect(parser.push_at(
+            LogStream::Stdout,
+            "23:59:59 INF before".to_owned(),
+            observed("2026-07-29T23:59:59+08:00"),
+        ))
+        .remove(0);
+        let after = collect(parser.push_at(
+            LogStream::Stdout,
+            "00:00:01 INF after".to_owned(),
+            observed("2026-07-30T00:00:01+08:00"),
+        ))
+        .remove(0);
+        assert_eq!(
+            before.timestamp.unwrap().unix_ms,
+            unix_ms("2026-07-29T23:59:59+08:00")
+        );
+        assert_eq!(
+            after.timestamp.unwrap().unix_ms,
+            unix_ms("2026-07-30T00:00:01+08:00")
+        );
+
+        let mut parser = LogParser::new(CoreKind::ClashPremium, 1);
+        parser.push_at(
+            LogStream::Stdout,
+            "10:00:00 INF first".to_owned(),
+            observed("2026-07-29T10:00:00+08:00"),
+        );
+        let drifted = collect(parser.push_at(
+            LogStream::Stdout,
+            "09:59:59 INF drifted".to_owned(),
+            observed("2026-07-29T10:00:01+08:00"),
+        ))
+        .remove(0);
+        assert_eq!(
+            drifted.timestamp.unwrap().unix_ms,
+            unix_ms("2026-07-29T09:59:59+08:00")
+        );
+    }
+
+    #[test]
+    fn premium_first_line_from_the_previous_day() {
+        let frame = parse_one(
+            CoreKind::ClashPremium,
+            LogStream::Stdout,
+            "23:59:59 INF late",
+            "2026-07-30T00:00:02+08:00",
+        );
+        assert_eq!(
+            frame.timestamp.unwrap().unix_ms,
+            unix_ms("2026-07-29T23:59:59+08:00")
+        );
+    }
+
+    #[test]
+    fn strips_ansi_from_meow_before_parsing() {
+        let info = parse_one(
+            CoreKind::Meow,
+            LogStream::Stdout,
+            "\u{1b}[2m2026-07-28T16:16:26.616489Z\u{1b}[0m \u{1b}[32m INFO\u{1b}[0m \u{1b}[2mmeow\u{1b}[0m\u{1b}[2m:\u{1b}[0m meow-rs starting...",
+            "2026-07-29T00:16:27+08:00",
+        );
+        assert_eq!(info.level, LogLevel::Info);
+        assert_eq!(info.target.as_deref(), Some("meow"));
+        assert_eq!(info.message, "meow-rs starting...");
+        assert_eq!(
+            info.raw,
+            "2026-07-28T16:16:26.616489Z  INFO meow: meow-rs starting..."
+        );
+        assert_eq!(
+            info.timestamp.unwrap().unix_ms,
+            unix_ms("2026-07-28T16:16:26.616489Z")
+        );
+
+        let error = parse_one(
+            CoreKind::Meow,
+            LogStream::Stdout,
+            "\u{1b}[2m2026-07-28T16:17:26.719459Z\u{1b}[0m \u{1b}[31mERROR\u{1b}[0m \u{1b}[2mmeow\u{1b}[0m\u{1b}[2m:\u{1b}[0m meow-rs stopped with an error \u{1b}[3merror\u{1b}[0m\u{1b}[2m=\u{1b}[0mdid not find expected node content at line 3 column 1",
+            "2026-07-29T00:17:27+08:00",
+        );
+        assert_eq!(error.level, LogLevel::Error);
+        assert_eq!(error.target.as_deref(), Some("meow"));
+        assert_eq!(
+            error.message,
+            "meow-rs stopped with an error error=did not find expected node content at line 3 column 1"
+        );
+        assert!(!error.raw.contains('\u{1b}'));
+    }
+
+    #[test]
+    fn infers_levels_for_plain_stderr_text() {
+        let warning = parse_one(
+            CoreKind::Meow,
+            LogStream::Stderr,
+            "warning: --geodata-mode is not supported and will be ignored",
+            "2026-07-29T00:17:27+08:00",
+        );
+        assert_eq!(warning.level, LogLevel::Warning);
+        assert_eq!(warning.timestamp, None);
+
+        let error = parse_one(
+            CoreKind::ClashRust,
+            LogStream::Stderr,
+            "Error: invalid config",
+            "2026-07-29T00:17:27+08:00",
+        );
+        assert_eq!(error.level, LogLevel::Error);
+
+        let noise = parse_one(
+            CoreKind::ClashRust,
+            LogStream::Stderr,
+            "using env log level: debug",
+            "2026-07-29T00:17:27+08:00",
+        );
+        assert_eq!(noise.level, LogLevel::Warning);
+    }
+
+    #[test]
+    fn parses_clash_rs_release_and_debug_layouts() {
+        let debug = parse_one(
+            CoreKind::ClashRust,
+            LogStream::Stdout,
+            r"26-07-29 00:16:35:0919421 DEBUG clash-lib\src\lib.rs:445: initializing cache store",
+            "2026-07-29T00:16:36+08:00",
+        );
+        assert_eq!(debug.level, LogLevel::Debug);
+        assert_eq!(debug.target.as_deref(), Some(r"clash-lib\src\lib.rs:445"));
+        assert_eq!(debug.message, "initializing cache store");
+        let timestamp = debug.timestamp.expect("clash-rs prints a timestamp");
+        assert!(timestamp.inferred);
+        assert_eq!(timestamp.raw, "26-07-29 00:16:35:0919421");
+        assert_eq!(
+            timestamp.unix_ms,
+            unix_ms("2026-07-29T00:16:35.0919421+08:00")
+        );
+
+        let warning = parse_one(
+            CoreKind::ClashRust,
+            LogStream::Stdout,
+            r"26-07-29 00:16:35:0926205  WARN clash-lib\src\app\profile\mod.rs:153: failed to read cache file: stream did not contain valid UTF-8",
+            "2026-07-29T00:16:36+08:00",
+        );
+        assert_eq!(warning.level, LogLevel::Warning);
+        assert_eq!(
+            warning.target.as_deref(),
+            Some(r"clash-lib\src\app\profile\mod.rs:153")
+        );
+        assert_eq!(
+            warning.message,
+            "failed to read cache file: stream did not contain valid UTF-8"
+        );
+
+        let six_digits = parse_one(
+            CoreKind::ClashRust,
+            LogStream::Stdout,
+            r"26-07-29 00:16:35:093078 INFO clash-lib\src\lib.rs:446: six digit subsecond",
+            "2026-07-29T00:16:36+08:00",
+        );
+        assert_eq!(
+            six_digits.timestamp.unwrap().unix_ms,
+            unix_ms("2026-07-29T00:16:35.093078+08:00")
+        );
+
+        let instrumented = parse_one(
+            CoreKind::ClashRust,
+            LogStream::Stdout,
+            r"26-07-29 00:16:35:093078 DEBUG ThreadId(1) clash_lib::app clash-lib\src\lib.rs:445: debug build shape",
+            "2026-07-29T00:16:36+08:00",
+        );
+        assert_eq!(
+            instrumented.target.as_deref(),
+            Some(r"clash-lib\src\lib.rs:445")
+        );
+        assert_eq!(instrumented.message, "debug build shape");
+
+        // A `file:line`-shaped reference inside the message must not win over the
+        // real source anchor that closes the header.
+        let quoted_source = parse_one(
+            CoreKind::ClashRust,
+            LogStream::Stdout,
+            r"26-07-29 00:16:35:093078 ERROR clash-lib\src\lib.rs:445: failed at config.yaml:3: invalid value",
+            "2026-07-29T00:16:36+08:00",
+        );
+        assert_eq!(
+            quoted_source.target.as_deref(),
+            Some(r"clash-lib\src\lib.rs:445")
+        );
+        assert_eq!(
+            quoted_source.message,
+            "failed at config.yaml:3: invalid value"
+        );
+    }
+
+    #[test]
+    fn clash_rs_header_shape_alone_does_not_make_a_root() {
+        let mut parser = LogParser::new(CoreKind::ClashRust, 1);
+        let at = observed("2026-07-29T00:17:27+08:00");
+        parser.push_at(LogStream::Stderr, "Error: invalid config".to_owned(), at);
+        for line in [
+            // Separators line up but the numeric slots do not hold digits.
+            "xx-xx-xx xx:xx:xx:1 ERROR fake.rs:1: not a header",
+            // No space between the subsecond and the level.
+            "26-07-29 00:16:35:1ERROR fake.rs:1: no separator",
+        ] {
+            assert!(collect(parser.push_at(LogStream::Stderr, line.to_owned(), at)).is_empty());
+        }
+        let frame = collect(parser.finish()).remove(0);
+        assert_eq!(frame.level, LogLevel::Error);
+        assert_eq!(
+            frame.message,
+            "Error: invalid config\n\
+             xx-xx-xx xx:xx:xx:1 ERROR fake.rs:1: not a header\n\
+             26-07-29 00:16:35:1ERROR fake.rs:1: no separator"
+        );
+    }
+
+    #[test]
+    fn finish_releases_pending_roots_oldest_first() {
+        let mut parser = LogParser::new(CoreKind::Meow, 1);
+        let at = observed("2026-07-29T00:17:27+08:00");
+        parser.push_at(LogStream::Stderr, "Error: stderr first".to_owned(), at);
+        parser.push_at(
+            LogStream::Stdout,
+            "2026-07-28T16:17:26.719459Z ERROR meow: stdout second".to_owned(),
+            at,
+        );
+        let frames = collect(parser.finish());
+        assert_eq!(frames[0].message, "Error: stderr first");
+        assert_eq!(frames[1].message, "stdout second");
+        assert_eq!(error_summary(&frames).as_deref(), Some("stdout second"));
+    }
+
+    /// A held record also fixes its clock: `at` is the instant the root line was
+    /// observed, not the instant the last continuation arrived.
+    #[test]
+    fn aggregates_multi_line_records_within_one_stream() {
+        let mut parser = LogParser::new(CoreKind::ClashRust, 1);
+        let root_at = observed("2026-07-29T00:17:27+08:00");
+        let continuation_at = observed("2026-07-29T00:17:29+08:00");
+        let root =
+            "Error: invalid config: couldn't not parse config content mixed-port: not-a-port";
+        assert!(collect(parser.push_at(LogStream::Stderr, root.to_owned(), root_at)).is_empty());
+        for line in [
+            "proxies: [[[",
+            ": did not find expected node content at line 3 column 1, while parsing a flow node",
+        ] {
+            assert!(
+                collect(parser.push_at(LogStream::Stderr, line.to_owned(), continuation_at))
+                    .is_empty()
+            );
+        }
+        let frame = collect(parser.finish()).remove(0);
+        assert_eq!(frame.at, root_at.timestamp_millis());
+        assert_eq!(frame.level, LogLevel::Error);
+        assert!(!frame.truncated);
+        assert_eq!(
+            frame.message,
+            "Error: invalid config: couldn't not parse config content mixed-port: not-a-port\nproxies: [[[\n: did not find expected node content at line 3 column 1, while parsing a flow node"
+        );
+    }
+
+    #[test]
+    fn premium_stack_stays_attached_to_its_record() {
+        let mut parser = LogParser::new(CoreKind::ClashPremium, 1);
+        let at = observed("2026-07-29T00:17:27+08:00");
+        for line in [
+            "00:17:26 FTL [Config] parse config failed error=bad",
+            "goroutine 1 [running]:",
+            "main.main()",
+        ] {
+            parser.push_at(LogStream::Stdout, line.to_owned(), at);
+        }
+        let frame = collect(parser.finish()).remove(0);
+        assert_eq!(
+            frame.message,
+            "parse config failed error=bad\ngoroutine 1 [running]:\nmain.main()"
+        );
+    }
+
+    #[test]
     fn oversized_stacks_keep_the_root_and_mark_truncation() {
         let mut parser = LogParser::new(CoreKind::Mihomo, 1);
         let at = observed("2026-07-29T00:17:27+08:00");
@@ -779,6 +1141,72 @@ mod tests {
         assert!(frame.message.contains("stack frame 15"));
         assert!(!frame.message.contains("stack frame 16"));
     }
+
+    /// A single enormous line is bounded here rather than at each consumer, and
+    /// what the diagnostic paths read is the already-bounded text. The two
+    /// instantiations of the borrow — owned frames and the `Arc`s the tail holds
+    /// — are both exercised.
+    #[test]
+    fn an_oversized_root_is_bounded_for_every_diagnostic_consumer() {
+        let frame = parse_one(
+            CoreKind::Meow,
+            LogStream::Stderr,
+            &format!("warning: {}", "x".repeat(MAX_LOG_TEXT_BYTES * 2)),
+            "2026-07-29T00:17:27+08:00",
+        );
+        assert_eq!(frame.message.len(), MAX_LOG_TEXT_BYTES);
+        assert_eq!(frame.raw.len(), MAX_LOG_TEXT_BYTES);
+        assert!(frame.truncated);
+
+        assert_eq!(
+            error_summary(std::slice::from_ref(&frame))
+                .expect("a warning is above Info")
+                .len(),
+            MAX_LOG_TEXT_BYTES
+        );
+        assert_eq!(
+            format_tail(&[std::sync::Arc::new(frame)]).len(),
+            MAX_LOG_TEXT_BYTES
+        );
+    }
+
+    /// Continuations are appended up to the budget rather than concatenated and
+    /// then cut, and the prefix that survives never splits a character.
+    #[test]
+    fn a_continuation_is_appended_only_as_far_as_it_fits() {
+        let mut parser = LogParser::new(CoreKind::ClashRust, 1);
+        let root_at = observed("2026-07-29T00:17:27+08:00");
+        assert!(
+            collect(parser.push_at(LogStream::Stderr, "Error: root".to_owned(), root_at))
+                .is_empty()
+        );
+        // Three bytes per char, so the budget never lands on a boundary and the
+        // walk-back actually runs.
+        let continuation = "€".repeat(MAX_LOG_TEXT_BYTES);
+        assert!(
+            collect(parser.push_at(
+                LogStream::Stderr,
+                continuation.clone(),
+                observed("2026-07-29T00:17:28+08:00"),
+            ))
+            .is_empty()
+        );
+
+        let frame = collect(parser.finish()).remove(0);
+        let appended = frame
+            .message
+            .strip_prefix("Error: root\n")
+            .expect("the root and its separator survive");
+        assert!(continuation.starts_with(appended));
+        assert!(
+            frame.message.len() < MAX_LOG_TEXT_BYTES,
+            "the boundary walk did not run"
+        );
+        assert!(frame.raw.len() < MAX_LOG_TEXT_BYTES);
+        assert!(frame.truncated);
+        assert_eq!(frame.at, root_at.timestamp_millis());
+    }
+
     /// The append budget at its edges. `raw` and `message` run out at different
     /// points — `raw` also carries the header — so these cases are reached in
     /// production by one of the two while the other still has room.
@@ -841,7 +1269,18 @@ mod tests {
         assert_eq!(structured.fields.len(), MAX_LOG_FIELDS);
         assert_eq!(structured.fields[0].key.len(), MAX_LOG_FIELD_TEXT_BYTES);
         assert_eq!(structured.fields[0].value.len(), MAX_LOG_FIELD_TEXT_BYTES);
-        assert!(structured.truncated);        
+        assert!(structured.truncated);
+
+        let targeted = parse_one(
+            CoreKind::Meow,
+            LogStream::Stdout,
+            &format!(
+                "{} INFO {}: message",
+                "z".repeat(MAX_LOG_TIMESTAMP_RAW_BYTES * 2),
+                "t".repeat(MAX_LOG_TARGET_BYTES * 2),
+            ),
+            "2026-07-29T00:17:27+08:00",
+        );
         assert_eq!(targeted.target.unwrap().len(), MAX_LOG_TARGET_BYTES);
         assert_eq!(
             targeted.timestamp.as_ref().unwrap().raw.len(),
@@ -849,6 +1288,19 @@ mod tests {
         );
         assert_eq!(targeted.message, "message");
         assert!(targeted.truncated);
+    }
+
+    #[test]
+    fn continuations_never_cross_streams() {
+        let mut parser = LogParser::new(CoreKind::ClashRust, 1);
+        let at = observed("2026-07-29T00:17:27+08:00");
+        parser.push_at(LogStream::Stderr, "Error: invalid config".to_owned(), at);
+        let stdout =
+            collect(parser.push_at(LogStream::Stdout, "unrelated stdout noise".to_owned(), at));
+        assert_eq!(stdout.len(), 1);
+        assert_eq!(stdout[0].message, "unrelated stdout noise");
+        let pending = collect(parser.finish()).remove(0);
+        assert_eq!(pending.message, "Error: invalid config");
     }
 
     #[test]
@@ -862,6 +1314,37 @@ mod tests {
                 },
             ),
             "Parse config error: yaml: line 2: did not find expected node content"
+        );
+
+        assert_eq!(
+            summarize_output(
+                CoreKind::ClashPremium,
+                CapturedOutput {
+                    stdout: "00:16:30 INF [MMDB] can't find DB\n00:17:26 FTL [Config] parse config failed error=yaml: line 2: did not find expected node content",
+                    stderr: "",
+                },
+            ),
+            "parse config failed error=yaml: line 2: did not find expected node content"
+        );
+
+        let meow = summarize_output(
+            CoreKind::Meow,
+            CapturedOutput {
+                stdout: "\u{1b}[2m2026-07-28T16:17:26.719459Z\u{1b}[0m \u{1b}[31mERROR\u{1b}[0m \u{1b}[2mmeow\u{1b}[0m\u{1b}[2m:\u{1b}[0m meow-rs stopped with an error \u{1b}[3merror\u{1b}[0m\u{1b}[2m=\u{1b}[0mdid not find expected node content at line 3 column 1",
+                stderr: "warning: --geodata-mode is not supported and will be ignored\nError: did not find expected node content at line 3 column 1, while parsing a flow node",
+            },
+        );
+        assert!(
+            meow.contains("did not find expected node content"),
+            "{meow}"
+        );
+
+        let clash_rs = summarize_output(
+            CoreKind::ClashRust,
+            CapturedOutput {
+                stdout: "",
+                stderr: "Error: invalid config: couldn't not parse config content mixed-port: not-a-port\nproxies: [[[\n: did not find expected node content at line 3 column 1, while parsing a flow node",
+            },
         );
         assert!(clash_rs.contains("invalid config"), "{clash_rs}");
         assert!(clash_rs.contains("proxies: [[["), "{clash_rs}");

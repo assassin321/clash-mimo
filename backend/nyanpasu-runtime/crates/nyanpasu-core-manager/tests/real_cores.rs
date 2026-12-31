@@ -160,6 +160,24 @@ async fn mihomo_starts_proxies_and_stops() {
     start_stop(real::MIHOMO).await;
 }
 
+#[ignore = "requires the platform core binaries in tests/bin"]
+#[tokio::test]
+async fn clash_rs_starts_proxies_and_stops() {
+    start_stop(real::CLASH_RS).await;
+}
+
+#[ignore = "requires the platform core binaries in tests/bin"]
+#[tokio::test]
+async fn clash_premium_starts_proxies_and_stops() {
+    start_stop(real::CLASH_PREMIUM).await;
+}
+
+#[ignore = "requires the platform core binaries in tests/bin"]
+#[tokio::test]
+async fn meow_starts_proxies_and_stops() {
+    start_stop(real::MEOW).await;
+}
+
 // === config update ===
 
 async fn config_update(core: RealCore) {
@@ -264,6 +282,24 @@ async fn mihomo_config_update() {
     config_update(real::MIHOMO).await;
 }
 
+#[ignore = "requires the platform core binaries in tests/bin"]
+#[tokio::test]
+async fn clash_rs_config_update() {
+    config_update(real::CLASH_RS).await;
+}
+
+#[ignore = "requires the platform core binaries in tests/bin"]
+#[tokio::test]
+async fn clash_premium_config_update() {
+    config_update(real::CLASH_PREMIUM).await;
+}
+
+#[ignore = "requires the platform core binaries in tests/bin"]
+#[tokio::test]
+async fn meow_config_update() {
+    config_update(real::MEOW).await;
+}
+
 // === IPC modes ===
 
 /// Starts the core in the given IPC mode, asserts the resolved transport, and
@@ -341,6 +377,12 @@ ipc_mode_tests!(
     mihomo_ipc_use_http,
     real::MIHOMO
 );
+ipc_mode_tests!(
+    clash_rs_ipc_force,
+    clash_rs_ipc_prefer,
+    clash_rs_ipc_use_http,
+    real::CLASH_RS
+);
 
 // HTTP-only cores: Force fails, Prefer falls back to HTTP, UseHttp is HTTP.
 macro_rules! ipc_mode_http_only_tests {
@@ -362,3 +404,16 @@ macro_rules! ipc_mode_http_only_tests {
         }
     };
 }
+
+ipc_mode_http_only_tests!(
+    clash_premium_ipc_force,
+    clash_premium_ipc_prefer,
+    clash_premium_ipc_use_http,
+    real::CLASH_PREMIUM
+);
+ipc_mode_http_only_tests!(
+    meow_ipc_force,
+    meow_ipc_prefer,
+    meow_ipc_use_http,
+    real::MEOW
+);

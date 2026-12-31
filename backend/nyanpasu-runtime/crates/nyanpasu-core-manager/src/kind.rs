@@ -39,9 +39,12 @@ pub(crate) fn run_args(kind: CoreKind, paths: CorePaths<'_>) -> Result<Vec<OsStr
     let dir = OsString::from(paths.working_dir.as_str());
     let cfg = OsString::from(paths.config_path.as_str());
     Ok(match kind {
-        CoreKind::Mihomo => {
+        // Meow accepts the mihomo CLI for compatibility.
+        CoreKind::Mihomo | CoreKind::Meow => {
             vec!["-m".into(), "-d".into(), dir, "-f".into(), cfg]
         }
+        CoreKind::ClashRust => vec!["-d".into(), dir, "-c".into(), cfg],
+        CoreKind::ClashPremium => vec!["-d".into(), dir, "-f".into(), cfg],
     })
 }
 
@@ -211,6 +214,7 @@ mod tests {
             config_path: &cfg,
         };
         assert_eq!(
+            run_args(CoreKind::Meow, paths).unwrap(),
             run_args(CoreKind::Mihomo, paths).unwrap()
         );
     }

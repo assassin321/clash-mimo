@@ -59,16 +59,44 @@ function mapping(prefix: string): ArchMapping {
   ) as ArchMapping;
 }
 
+function meowMapping(): ArchMapping {
+  const targets: Record<SupportedArch, string> = {
+    "windows-x86_64": "x86_64-pc-windows-msvc.zip",
+    "windows-arm64": "aarch64-pc-windows-msvc.zip",
+    "linux-aarch64": "aarch64-unknown-linux-musl.tar.gz",
+    "linux-amd64": "x86_64-unknown-linux-musl.tar.gz",
+    "darwin-arm64": "aarch64-apple-darwin.tar.gz",
+    "darwin-x64": "x86_64-apple-darwin.tar.gz",
+  };
+  return Object.fromEntries(
+    Object.entries(targets).map((
+      [arch, target],
+    ) => [arch, `meow-{}-${target}`]),
+  ) as ArchMapping;
+}
+
 function versionManifest(): VersionManifest {
   return {
     manifest_version: 1,
     latest: {
       mihomo: "mihomo-v1",
+      mihomo_alpha: "alpha-v1",
+      clash_rs: "clash-rs-v1",
+      clash_premium: "2026-10-01",
+      clash_rs_alpha: "clash-rs-alpha-v1",
+      meow: "v0.22.0",
+      meow_alpha: "alpha-v1",
     },
     arch_template: {
       mihomo: mapping("mihomo"),
+      mihomo_alpha: mapping("mihomo-alpha"),
+      clash_rs: mapping("clash-rs"),
+      clash_premium: mapping("clash"),
+      clash_rs_alpha: mapping("clash-rs-alpha"),
+      meow: meowMapping(),
+      meow_alpha: meowMapping(),
     },
-    updated_at: "2026-12-31",
+    updated_at: "2026-10-01",
   };
 }
 
@@ -82,6 +110,15 @@ Deno.test("stable binary resolvers map assets for all supported platforms", () =
       arch,
       workspaceRoot: "/workspace",
     });
+    const clash = binary.clash();
+    assertEquals(clash.targetFile, `clash-${host}${executableSuffix}`);
+    assertEquals(clash.exeFile, `clash-${label}-2026-10-01${executableSuffix}`);
+    assertEquals(
+      clash.downloadURL,
+      "https://github.com/zhongfly/Clash-premium-backup/releases/download/2026-10-01/clash-" +
+        `${label}-2026-10-01`,
+    );
+
     const mihomo = binary.mihomo();
     assertEquals(mihomo.targetFile, `mihomo-${host}${executableSuffix}`);
     assertEquals(
@@ -91,6 +128,49 @@ Deno.test("stable binary resolvers map assets for all supported platforms", () =
     assertEquals(
       mihomo.downloadURL,
       `https://github.com/MetaCubeX/mihomo/releases/download/mihomo-v1/mihomo-${label}-mihomo-v1`,
+    );
+
+    const clashRs = binary.clashRs();
+    assertEquals(clashRs.targetFile, `clash-rs-${host}${executableSuffix}`);
+    assertEquals(clashRs.exeFile, `clash-rs-${label}-clash-rs-v1`);
+    assertEquals(
+      clashRs.downloadURL,
+      `https://github.com/ibigbug/clash-rs/releases/download/clash-rs-v1/clash-rs-${label}-clash-rs-v1`,
+    );
+
+    const meow = binary.meow();
+    assertEquals(meow.targetFile, `meow-${host}${executableSuffix}`);
+    assertEquals(
+      meow.exeFile,
+      platform === "win32"
+        ? "meow.exe"
+        : `meow-v0.22.0-${
+          host.replace("-unknown-linux-gnu", "-unknown-linux-musl")
+        }/meow`,
+    );
+    const stableAsset = meowMapping()[label].replace("{}", "v0.22.0");
+    assertEquals(
+      meow.downloadURL,
+      `https://github.com/meow-rs/meow-rs/releases/download/v0.22.0/${stableAsset}`,
+    );
+
+    const meowAlpha = binary.meowAlpha();
+    assertEquals(meowAlpha.name, "meow-alpha");
+    assertEquals(meowAlpha.version, "alpha-v1");
+    assertEquals(meowAlpha.targetFile, `meow-alpha-${host}${executableSuffix}`);
+    assertEquals(
+      meowAlpha.exeFile,
+      platform === "win32"
+        ? "meow.exe"
+        : `meow-alpha-v1-${
+          host.replace("-unknown-linux-gnu", "-unknown-linux-musl")
+        }/meow`,
+    );
+    const alphaAsset = meowMapping()[label].replace("{}", "alpha-v1");
+    assertEquals(meowAlpha.tmpFile, alphaAsset);
+    assertEquals(
+      meowAlpha.downloadURL,
+      `https://github.com/meow-rs/meow-rs/releases/download/Prerelease-Alpha/${alphaAsset}`,
     );
   }
 });
@@ -126,5 +206,81 @@ Deno.test("nyanpasu-service version and asset derive from its Cargo manifest", a
     });
   } finally {
     await Deno.remove(workspaceRoot, { recursive: true });
+  }
+});
+
+Deno.test("Meow Alpha refresh resolves the current rolling tag asset", async () => {
+  const originalFetch = globalThis.fetch;
+  const requested: string[] = [];
+  globalThis.fetch = (input) => {
+    const url = String(input);
+    requested.push(url);
+    return Promise.resolve(
+      new Response("meow-alpha-1fd134a-x86_64-apple-darwin.tar.gz"),
+    );
+  };
+
+  try {
+    const binary = createBinaryResolvers({
+      versionManifest: versionManifest(),
+      sidecarHost: "x86_64-apple-darwin",
+      platform: "darwin",
+      arch: "x64",
+      workspaceRoot: "/workspace",
+    });
+    const pinned = binary.meowAlpha();
+    assertEquals(pinned.version, "alpha-v1");
+    assertEquals(typeof pinned.refresh, "function");
+
+    const refreshed = await pinned.refresh!();
+    assertEquals(requested, [
+      "https://github.com/meow-rs/meow-rs/releases/expanded_assets/Prerelease-Alpha",
+    ]);
+    assertEquals(refreshed.version, "alpha-1fd134a");
+    assertEquals(
+      refreshed.tmpFile,
+      "meow-alpha-1fd134a-x86_64-apple-darwin.tar.gz",
+    );
+    assertEquals(
+      refreshed.downloadURL,
+      "https://github.com/meow-rs/meow-rs/releases/download/Prerelease-Alpha/" +
+        "meow-alpha-1fd134a-x86_64-apple-darwin.tar.gz",
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test("Mihomo Alpha refresh re-resolves the live version", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (input) =>
+    String(input).endsWith("/version.txt")
+      ? Promise.resolve(new Response("alpha-bc76c13"))
+      : Promise.resolve(
+        new Response("mihomo-linux-amd64-v2-alpha-bc76c13.gz"),
+      );
+
+  try {
+    const binary = createBinaryResolvers({
+      versionManifest: versionManifest(),
+      sidecarHost: "x86_64-unknown-linux-gnu",
+      platform: "linux",
+      arch: "x64",
+      workspaceRoot: "/workspace",
+    });
+    const pinned = await binary.mihomoAlpha();
+    assertEquals(pinned.version, "alpha-bc76c13");
+    assertEquals(typeof pinned.refresh, "function");
+
+    const refreshed = await pinned.refresh!();
+    assertEquals(refreshed.version, "alpha-bc76c13");
+    assertEquals(refreshed.tmpFile, "mihomo-alpha-linux-amd64-alpha-bc76c13");
+    assertEquals(
+      refreshed.downloadURL,
+      "https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/" +
+        "mihomo-alpha-linux-amd64-alpha-bc76c13",
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

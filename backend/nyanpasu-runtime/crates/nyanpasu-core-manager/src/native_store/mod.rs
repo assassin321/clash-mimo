@@ -44,6 +44,29 @@ pub trait StoreLease: Send + Sync + 'static {
     fn confirm_stopped(&self) -> Result<(), StoreError>;
 }
 
+pub(crate) fn cache_failure(kind: CoreKind, message: &str) -> bool {
+    match kind {
+        CoreKind::ClashRust => [
+            "failed to read cache file:",
+            "failed to parse cache file:",
+            "failed to write cache file:",
+            "failed to serialize cache file:",
+        ]
+        .iter()
+        .any(|prefix| message.contains(prefix)),
+        CoreKind::Meow => {
+            message.contains("selector store:")
+                && (message.contains("failed") || message.contains("malformed"))
+        }
+        _ => {
+            message.contains("[CacheFile]")
+                && ["can't open", "failed:", "error:"]
+                    .iter()
+                    .any(|part| message.contains(part))
+        }
+    }
+}
+
 /// Capture the persisted selection before a control request can change it.
 /// Unknown or absent identity cannot authorize importing a bbolt database.
 pub fn legacy_kind(config: &std::path::Path) -> Result<Option<CoreKind>, StoreError> {
@@ -61,6 +84,9 @@ pub fn legacy_kind(config: &std::path::Path) -> Result<Option<CoreKind>, StoreEr
             .and_then(serde_yaml_ng::Value::as_str)
         {
             Some("mihomo" | "mihomo-alpha" | "clash-meta") => Some(CoreKind::Mihomo),
+            Some("clash-rs" | "clash-rs-alpha") => Some(CoreKind::ClashRust),
+            Some("clash" | "clash-premium") => Some(CoreKind::ClashPremium),
+            Some("meow") => Some(CoreKind::Meow),
             _ => None,
         },
     )

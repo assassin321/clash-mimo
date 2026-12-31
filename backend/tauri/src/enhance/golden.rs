@@ -254,6 +254,7 @@ fn issue_5791_meow_auto_route_global_is_inherited_when_unmanaged() {
 
         let mut input = golden_input(profiles);
         input.app.enable_builtin_enhanced = true;
+        input.app.core = ClashCore::Meow;
         input.clash.enable_tun_mode = true;
         input.clash.enable_clash_fields = enable_clash_fields;
         input.clash.tun.auto_route = auto_route;

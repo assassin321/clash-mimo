@@ -23,6 +23,21 @@ pub const MIHOMO: RealCore = RealCore {
     name: "mihomo",
     system_ipc: true,
 };
+pub const CLASH_RS: RealCore = RealCore {
+    kind: CoreKind::ClashRust,
+    name: "clash-rs",
+    system_ipc: true,
+};
+pub const CLASH_PREMIUM: RealCore = RealCore {
+    kind: CoreKind::ClashPremium,
+    name: "clash",
+    system_ipc: false,
+};
+pub const MEOW: RealCore = RealCore {
+    kind: CoreKind::Meow,
+    name: "meow",
+    system_ipc: false,
+};
 
 pub const REAL_CORES: &[RealCore] = &[MIHOMO, CLASH_RS, CLASH_PREMIUM, MEOW];
 

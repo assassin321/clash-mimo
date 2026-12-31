@@ -36,11 +36,25 @@ pub struct ManifestVersion {
 #[derive(Deserialize, Serialize, Clone, Debug, Type)]
 pub struct ManifestVersionLatest {
     mihomo: String,
+    mihomo_alpha: String,
+    clash_rs: String,
+    clash_rs_alpha: String,
+    clash_premium: String,
+    meow: String,
+    #[serde(default)]
+    meow_alpha: String,
 }
 
 #[derive(Deserialize, Serialize, Default, Clone, Debug)]
 pub struct ArchTemplate {
     mihomo: HashMap<String, String>,
+    mihomo_alpha: HashMap<String, String>,
+    clash_rs: HashMap<String, String>,
+    clash_rs_alpha: HashMap<String, String>,
+    clash_premium: HashMap<String, String>,
+    meow: HashMap<String, String>,
+    #[serde(default)]
+    meow_alpha: HashMap<String, String>,
 }
 
 impl Default for ManifestVersion {
@@ -58,6 +72,12 @@ impl Default for ManifestVersionLatest {
     fn default() -> Self {
         Self {
             mihomo: "".to_string(),
+            mihomo_alpha: "".to_string(),
+            clash_rs: "".to_string(),
+            clash_rs_alpha: "".to_string(),
+            clash_premium: "".to_string(),
+            meow: "".to_string(),
+            meow_alpha: "".to_string(),
         }
     }
 }
@@ -66,6 +86,14 @@ impl ManifestVersion {
     pub(self) fn get_matches(&self, core_type: &ClashCore) -> Option<(String, CoreTypeMeta)> {
         let arch = get_arch().ok()?;
         match core_type {
+            ClashCore::ClashPremium => Some((
+                self.arch_template
+                    .clash_premium
+                    .get(arch)?
+                    .clone()
+                    .replace("{}", &self.latest.clash_premium),
+                CoreTypeMeta::ClashPremium(self.latest.clash_premium.clone()),
+            )),
             ClashCore::Mihomo => Some((
                 self.arch_template
                     .mihomo
@@ -73,7 +101,52 @@ impl ManifestVersion {
                     .clone()
                     .replace("{}", &self.latest.mihomo),
                 CoreTypeMeta::Mihomo(self.latest.mihomo.clone()),
-            ))
+            )),
+            ClashCore::MihomoAlpha => Some((
+                self.arch_template
+                    .mihomo_alpha
+                    .get(arch)?
+                    .clone()
+                    .replace("{}", &self.latest.mihomo_alpha),
+                CoreTypeMeta::MihomoAlpha,
+            )),
+            ClashCore::ClashRs => Some((
+                self.arch_template
+                    .clash_rs
+                    .get(arch)?
+                    .clone()
+                    .replace("{}", &self.latest.clash_rs),
+                CoreTypeMeta::ClashRs(self.latest.clash_rs.clone()),
+            )),
+            ClashCore::ClashRsAlpha => Some((
+                self.arch_template
+                    .clash_rs_alpha
+                    .get(arch)?
+                    .clone()
+                    .replace("{}", &self.latest.clash_rs_alpha),
+                CoreTypeMeta::ClashRsAlpha,
+            )),
+            ClashCore::Meow => Some((
+                self.arch_template
+                    .meow
+                    .get(arch)?
+                    .clone()
+                    .replace("{}", &self.latest.meow),
+                CoreTypeMeta::Meow(self.latest.meow.clone()),
+            )),
+            ClashCore::MeowAlpha => {
+                if !shared::is_alpha_version(&self.latest.meow_alpha) {
+                    return None;
+                }
+                Some((
+                    self.arch_template
+                        .meow_alpha
+                        .get(arch)?
+                        .clone()
+                        .replace("{}", &self.latest.meow_alpha),
+                    CoreTypeMeta::MeowAlpha(self.latest.meow_alpha.clone()),
+                ))
+            }
         }
     }
 }

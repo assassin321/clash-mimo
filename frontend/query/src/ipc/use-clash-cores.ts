@@ -9,7 +9,13 @@ import { useQueryApi } from '../provider/rpc-provider'
 import { invokeMutation, invokeQuery } from './query-options'
 
 export const ClashCores = {
+  clash: 'Clash Premium',
   mihomo: 'Mihomo',
+  'mihomo-alpha': 'Mihomo Alpha',
+  'clash-rs': 'Clash Rust',
+  'clash-rs-alpha': 'Clash Rust Alpha',
+  meow: 'Meow',
+  'meow-alpha': 'Meow Alpha',
 } as Record<ClashCore_Serialize, string>
 
 /** Clash Premium is removed in the next minor version. */

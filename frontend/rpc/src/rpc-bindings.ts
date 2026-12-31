@@ -1048,13 +1048,32 @@ export type ClashCore = ClashCore_Serialize | ClashCore_Deserialize
 
 export type ClashCoreType =
   | 'mihomo'
+  | 'mihomo-alpha'
+  | 'clash-rs'
+  | 'clash-rs-alpha'
+  | 'clash'
+  | 'meow'
+  | 'meow-alpha'
 
 export type ClashCore_Deserialize =
+  | 'clash'
+  | 'clash-premium'
+  | 'clash-rs'
   | 'mihomo'
   | 'clash-meta'
+  | 'mihomo-alpha'
+  | 'clash-rs-alpha'
+  | 'meow'
+  | 'meow-alpha'
 
 export type ClashCore_Serialize =
+  | 'clash'
+  | 'clash-rs'
   | 'mihomo'
+  | 'mihomo-alpha'
+  | 'clash-rs-alpha'
+  | 'meow'
+  | 'meow-alpha'
 
 export type ClashGuardOverrides = {
   'log-level': LogLevel
@@ -2675,6 +2694,12 @@ export type ManagedProfilePath = string
 
 export type ManifestVersionLatest = {
   mihomo: string
+  mihomo_alpha: string
+  clash_rs: string
+  clash_rs_alpha: string
+  clash_premium: string
+  meow: string
+  meow_alpha?: string
 }
 
 /**  What the materialization port was doing when it failed. */

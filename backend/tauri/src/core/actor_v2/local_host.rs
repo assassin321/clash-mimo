@@ -102,7 +102,10 @@ fn core_spec_with(
 ) -> Result<CoreSpec, CoreSpecError> {
     let core_type = core.into();
     let kind = match core {
+        ClashCore::ClashPremium => CoreKind::ClashPremium,
+        ClashCore::ClashRs | ClashCore::ClashRsAlpha => CoreKind::ClashRust,
         ClashCore::Mihomo | ClashCore::MihomoAlpha => CoreKind::Mihomo,
+        ClashCore::Meow | ClashCore::MeowAlpha => CoreKind::Meow,
     };
     let binary_path = find_binary(&core_type).context(FindCoreBinarySnafu { core: *core })?;
 
@@ -156,7 +159,13 @@ mod tests {
     fn core_spec_maps_every_clash_core_variant() {
         let root = tempfile::TempDir::new().unwrap();
         let variants = [
+            (ClashCore::ClashPremium, CoreKind::ClashPremium),
+            (ClashCore::ClashRs, CoreKind::ClashRust),
             (ClashCore::Mihomo, CoreKind::Mihomo),
+            (ClashCore::MihomoAlpha, CoreKind::Mihomo),
+            (ClashCore::ClashRsAlpha, CoreKind::ClashRust),
+            (ClashCore::Meow, CoreKind::Meow),
+            (ClashCore::MeowAlpha, CoreKind::Meow),
         ];
 
         for (core, expected_kind) in variants {

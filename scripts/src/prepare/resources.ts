@@ -29,6 +29,7 @@ export interface ResourceResolverOptions {
   platform: string;
   arch: string;
   debugLog?: DebugLog;
+  runMeowVersion?: (executablePath: string) => Promise<string>;
 }
 
 export async function resolveResource(
@@ -176,6 +177,63 @@ function hasExecutableFormat(bytes: Uint8Array, platform: string): boolean {
   return false;
 }
 
+export function assertMeowVersion(
+  output: string,
+  expectedVersion: string,
+): void {
+  const actualVersion = output.trim().split(/\s+/).at(-1);
+  if (!actualVersion) throw new Error("meow -v returned no version");
+
+  if (expectedVersion.startsWith("alpha-")) {
+    const expectedSha = expectedVersion.slice("alpha-".length);
+    if (!actualVersion.endsWith(`-alpha+${expectedSha}`)) {
+      throw new Error(`unexpected Meow alpha version: ${actualVersion}`);
+    }
+  } else if (
+    actualVersion.replace(/^v/, "") !== expectedVersion.replace(/^v/, "")
+  ) {
+    throw new Error(`unexpected Meow version: ${actualVersion}`);
+  }
+}
+
+async function verifyMeowExecutable(
+  executablePath: string,
+  platform: string,
+  arch: string,
+  version: string,
+  runVersion = runMeowVersion,
+): Promise<void> {
+  const bytes = await Deno.readFile(executablePath);
+  if (!hasExecutableFormat(bytes, platform)) {
+    throw new Error(`invalid ${platform} executable format for Meow`);
+  }
+
+  if (
+    platform !== normalizePlatform(Deno.build.os) ||
+    arch !== normalizeArch(Deno.build.arch)
+  ) {
+    return;
+  }
+
+  const output = (await runVersion(executablePath)).trim();
+  if (!output) throw new Error("meow -v returned no version");
+  assertMeowVersion(output, version);
+}
+
+async function runMeowVersion(executablePath: string): Promise<string> {
+  const result = await new Deno.Command(executablePath, {
+    args: ["-v"],
+    stdout: "piped",
+    stderr: "piped",
+  }).output();
+  const output = new TextDecoder().decode(result.stdout).trim();
+  if (result.code !== 0 || !output) {
+    const stderr = new TextDecoder().decode(result.stderr).trim();
+    throw new Error(`meow -v failed (${result.code}): ${stderr}`);
+  }
+  return output;
+}
+
 export async function resolveSidecar(
   context: ResourceResolverOptions,
   binInfo: BinInfo | Promise<BinInfo>,
@@ -215,7 +273,7 @@ async function materializeSidecar(
 
   // These cached targets are only trusted alongside a matching version stamp
   // written after successful materialization.
-  const needsVersionStamp = ["nyanpasu-service",]
+  const needsVersionStamp = ["nyanpasu-service", "meow", "meow-alpha"]
     .includes(name);
   const cachedTargetIsValid = needsVersionStamp
     ? (await exists(sidecarPath)) &&
@@ -251,6 +309,38 @@ async function materializeSidecar(
     } else {
       size = (await Deno.stat(tempFile)).size;
     }
+
+    const isMeow = name === "meow" || name === "meow-alpha";
+    if (tmpFile.endsWith(".zip")) {
+      const extractedExe = await extractZip(tempFile, tempDir, name, debugLog);
+      await Deno.rename(extractedExe, tempExe);
+      if (!isMeow) await Deno.rename(tempExe, sidecarPath);
+    } else if (tmpFile.endsWith(".tar.gz")) {
+      await extractTarGz(tempFile, tempDir);
+      if (!isMeow) await Deno.rename(tempExe, sidecarPath);
+    } else if (tmpFile.endsWith(".gz")) {
+      await gunzipFile(tempFile, sidecarPath);
+      await Deno.chmod(sidecarPath, 0o755);
+    } else {
+      await Deno.rename(tempFile, sidecarPath);
+      if (context.platform !== "win32") await Deno.chmod(sidecarPath, 0o755);
+    }
+
+    if (isMeow) {
+      if (context.platform !== "win32") {
+        await Deno.chmod(tempExe, 0o755);
+      }
+      if (!version) throw new Error(`missing version for ${name}`);
+      await verifyMeowExecutable(
+        tempExe,
+        context.platform,
+        context.arch,
+        version,
+        context.runMeowVersion,
+      );
+      await Deno.rename(tempExe, sidecarPath);
+    }
+
     if (needsVersionStamp && version) {
       await Deno.writeTextFile(versionStampPath, version);
     }

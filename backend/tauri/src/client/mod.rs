@@ -228,7 +228,13 @@ fn runtime_core_spec(
 > {
     use nyanpasu_core_manager::CoreKind;
     let kind = match core {
-        nyanpasu_config::application::ClashCore::Mihomo,
+        nyanpasu_config::application::ClashCore::ClashPremium => CoreKind::ClashPremium,
+        nyanpasu_config::application::ClashCore::ClashRs
+        | nyanpasu_config::application::ClashCore::ClashRsAlpha => CoreKind::ClashRust,
+        nyanpasu_config::application::ClashCore::Mihomo
+        | nyanpasu_config::application::ClashCore::MihomoAlpha => CoreKind::Mihomo,
+        nyanpasu_config::application::ClashCore::Meow
+        | nyanpasu_config::application::ClashCore::MeowAlpha => CoreKind::Meow,
     };
     Ok(nyanpasu_core_manager::CoreSpec {
         kind,
@@ -3127,6 +3133,16 @@ pub(crate) mod tests {
     fn core_version_reads_use_the_injected_port_and_keep_domain_errors() {
         let dir = tempdir().unwrap();
         let mut reader = core_version::MockCoreVersionReader::new();
+        reader
+            .expect_read()
+            .withf(|core| *core == nyanpasu_config::application::ClashCore::Meow)
+            .times(1)
+            .returning(|_| Ok("0.22.0".to_owned()));
+        reader
+            .expect_read()
+            .withf(|core| *core == nyanpasu_config::application::ClashCore::ClashRs)
+            .times(1)
+            .returning(|core| Err(core_version::CoreVersionError::CoreVersionNotReported { core }));
         let mut args = test_client_args_with_endpoint(&dir, Arc::new(IdleEndpoint));
         args.core_versions = Arc::new(reader);
         let client = NyanpasuClient::try_new_with_args(args).unwrap();

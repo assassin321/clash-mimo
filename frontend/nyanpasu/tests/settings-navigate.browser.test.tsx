@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({ core: 'mihomo' }))
 // The skills each core ships, as the backend lists them.
 const agentSkills: Record<string, { name: string }[]> = {
   mihomo: [],
+  meow: [{ name: 'meow-cli' }],
+  'meow-alpha': [{ name: 'meow-cli' }],
 }
 
 vi.mock('@/assets/image/logo.svg?react', () => ({ default: () => null }))
@@ -88,6 +90,8 @@ test('the licenses page selects only the licenses item', async () => {
 test('the AI item is listed only while the core ships agent skills', async () => {
   for (const [core, listed] of [
     ['mihomo', false],
+    ['meow', true],
+    ['meow-alpha', true],
   ] as const) {
     state.core = core
     const view = await renderAt('/main/settings/debug')

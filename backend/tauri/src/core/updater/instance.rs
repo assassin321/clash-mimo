@@ -139,7 +139,21 @@ impl UpdaterBackend for HttpUpdaterBackend {
     ) -> anyhow::Result<PreparedCoreBinary> {
         let staging = Arc::new(TempDir::new()?);
         let mut url = url::Url::parse("https://github.com")?;
+        let meow_version = match &tag {
+            CoreTypeMeta::Meow(version) if core_type == ClashCore::Meow => {
+                Some((core_type, version.to_string()))
+            }
+            CoreTypeMeta::MeowAlpha(version) if core_type == ClashCore::MeowAlpha => {
+                Some((core_type, version.to_string()))
+            }
+            _ => None,
+        };
         url.set_path(&shared::get_download_path(tag, &artifact));
+        // Meow publishes `<artifact>.sha256` beside each archive.
+        let checksum_url = meow_version
+            .is_some()
+            .then(|| parse_gh_url(&mirror, &format!("{url}.sha256")))
+            .transpose()?;
         let url = parse_gh_url(&mirror, url.as_str())?;
         let session =
             DownloadSession::new(self.http_client()?, url, staging.path().join(&artifact));
@@ -183,6 +197,12 @@ impl UpdaterBackend for HttpUpdaterBackend {
         let source = prepared_dir.join(&filename);
         let extraction_staging = staging.clone();
         let extraction_source = source.clone();
+        let expected_archive_binary = match core_type {
+            ClashCore::Meow | ClashCore::MeowAlpha => {
+                Some(format!("meow{}", std::env::consts::EXE_SUFFIX))
+            }
+            _ => None,
+        };
         let extraction_artifact = artifact.clone();
         // A blocking extraction cannot be aborted midway. It owns staging until
         // completion, and the shutdown waits for it.
@@ -202,7 +222,16 @@ impl UpdaterBackend for HttpUpdaterBackend {
         .map_err(|error| match error.try_into_panic() {
             Ok(panic) => std::panic::resume_unwind(panic),
             Err(error) => error,
-        })
+        })??;
+        if let Some((core, expected_version)) = meow_version {
+            let output = tokio::process::Command::new(&source)
+                .arg("-v")
+                .output()
+                .await?;
+            anyhow::ensure!(output.status.success(), "Meow version probe failed");
+            let banner = String::from_utf8_lossy(&output.stdout);
+            verify_meow_version(core, &expected_version, &banner)?;
+        }
         // Staged now and published by the installer once the core binary is in place.
         // Nothing Nyanpasu runs uses them, so failing to stage them fails no core update.
         let skills = core_type.agent_skills();
@@ -243,6 +272,12 @@ impl UpdaterBackend for HttpUpdaterBackend {
     }
 }
 
+const MIHOMO_ALPHA_VERSION_URL: &str =
+    "https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/version.txt";
+const MEOW_ALPHA_RELEASE_API: &str =
+    "https://api.github.com/repos/meow-rs/meow-rs/releases/tags/Prerelease-Alpha";
+const CLASH_RS_ALPHA_TAG_API: &str =
+    "https://api.github.com/repos/ibigbug/clash-rs/git/ref/tags/latest";
 const CLASH_RS_RELEASE_API: &str = "https://api.github.com/repos/ibigbug/clash-rs/releases/latest";
 /// A rolling release that does not answer by then leaves its core at the
 /// manifest's version instead of holding up the whole check.
@@ -284,7 +319,94 @@ async fn resolve_rolling_versions(
     mirror: &str,
     manifest: &mut ManifestVersion,
 ) {
-    apply_rolling_versions(&mut manifest.latest, mihomo);
+    let meow_template = shared::get_arch()
+        .ok()
+        .and_then(|arch| manifest.arch_template.meow_alpha.get(arch).cloned());
+    let (mihomo, meow, clash_rs) = tokio::join!(
+        fetch_mihomo_alpha_version(client, mirror),
+        fetch_meow_alpha_version(client, meow_template.as_deref()),
+        fetch_clash_rs_alpha_version(client),
+    );
+    apply_rolling_versions(&mut manifest.latest, mihomo, meow, clash_rs);
+}
+
+/// A core whose release could not be read keeps the manifest's version.
+fn apply_rolling_versions(
+    latest: &mut ManifestVersionLatest,
+    mihomo: anyhow::Result<String>,
+    meow: anyhow::Result<String>,
+    clash_rs: anyhow::Result<String>,
+) {
+    for (core, version, resolved) in [
+        (ClashCore::MihomoAlpha, &mut latest.mihomo_alpha, mihomo),
+        (ClashCore::MeowAlpha, &mut latest.meow_alpha, meow),
+        (
+            ClashCore::ClashRsAlpha,
+            &mut latest.clash_rs_alpha,
+            clash_rs,
+        ),
+    ] {
+        match resolved {
+            Ok(resolved) => *version = resolved,
+            Err(error) => tracing::warn!(
+                error = format!("{error:#}"),
+                core = %core,
+                manifest_version = %version,
+                "could not read the core's rolling release; keeping the manifest's version"
+            ),
+        }
+    }
+}
+
+async fn fetch_mihomo_alpha_version(
+    client: &reqwest::Client,
+    mirror: &str,
+) -> anyhow::Result<String> {
+    let text = client
+        .get(parse_gh_url(mirror, MIHOMO_ALPHA_VERSION_URL)?)
+        .timeout(ROLLING_VERSION_TIMEOUT)
+        .send()
+        .await?
+        .error_for_status()?
+        .text()
+        .await?;
+    let version = text.trim();
+    anyhow::ensure!(
+        shared::is_alpha_version(version),
+        "unexpected Mihomo Alpha version {version:?}"
+    );
+    Ok(version.to_owned())
+}
+
+async fn fetch_meow_alpha_version(
+    client: &reqwest::Client,
+    template: Option<&str>,
+) -> anyhow::Result<String> {
+    let template = template.context("the manifest has no Meow Alpha archive for this platform")?;
+    let release: GithubRelease = fetch_github_api(client, MEOW_ALPHA_RELEASE_API).await?;
+    alpha_version_from_assets(
+        template,
+        release.assets.iter().map(|asset| asset.name.as_str()),
+    )
+    .context("the Meow Alpha release has no archive for this platform")
+}
+
+async fn fetch_clash_rs_alpha_version(client: &reqwest::Client) -> anyhow::Result<String> {
+    let (tag, release) = tokio::try_join!(
+        fetch_github_api::<GitTag>(client, CLASH_RS_ALPHA_TAG_API),
+        fetch_github_api::<GithubRelease>(client, CLASH_RS_RELEASE_API),
+    )?;
+    let commit = match tag.object.kind.as_str() {
+        "tag" => {
+            fetch_github_api::<GitTag>(client, &tag.object.url)
+                .await?
+                .object
+                .sha
+        }
+        _ => tag.object.sha,
+    };
+    clash_rs_alpha_version(&release.tag_name, &commit)
+        .with_context(|| format!("unexpected clash-rs alpha commit {commit:?}"))
 }
 
 async fn fetch_github_api<T: DeserializeOwned>(
@@ -313,6 +435,27 @@ fn alpha_version_from_assets<'a>(
         .filter_map(|name| name.strip_prefix(prefix)?.strip_suffix(suffix))
         .find(|version| shared::is_alpha_version(version))
         .map(str::to_owned)
+}
+
+/// Names a clash-rs `latest` build the way the core version manifest does:
+/// the latest stable version, marked alpha, with the build's short commit.
+fn clash_rs_alpha_version(stable_tag: &str, commit: &str) -> Option<String> {
+    let short = commit.get(..7)?;
+    if !commit.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let stable = stable_tag.strip_prefix('v').unwrap_or(stable_tag);
+    Some(format!("{stable}-alpha+sha.{short}"))
+}
+
+async fn fetch_text(client: reqwest::Client, url: url::Url) -> anyhow::Result<String> {
+    Ok(client
+        .get(url)
+        .send()
+        .await?
+        .error_for_status()?
+        .text()
+        .await?)
 }
 
 /// Checks `archive` against `checksum`, the contents of a release's
@@ -389,7 +532,7 @@ fn extract_core(
             let matches = expected_archive_binary.map_or_else(
                 || {
                     name.ends_with(".exe")
-                        && ["mihomo"]
+                        && ["mihomo", "clash", "meow"]
                             .iter()
                             .any(|core| name.contains(core))
                 },
@@ -514,6 +657,31 @@ fn stage_companion(
     };
     let complete = extract_companion(archive_path, artifact, skills, &companion.staged())?;
     Ok(complete.then_some(companion))
+}
+
+fn verify_meow_version(core: ClashCore, expected: &str, banner: &str) -> anyhow::Result<()> {
+    let parsed = crate::client::core_version::parse_version(core, banner)?;
+    let actual = semver::Version::parse(parsed.strip_prefix('v').unwrap_or(&parsed))?;
+    match core {
+        ClashCore::Meow => {
+            let expected = semver::Version::parse(expected.strip_prefix('v').unwrap_or(expected))?;
+            anyhow::ensure!(
+                actual == expected,
+                "Meow binary version did not match the release tag"
+            );
+        }
+        ClashCore::MeowAlpha => {
+            let sha = expected
+                .strip_prefix("alpha-")
+                .ok_or_else(|| anyhow::anyhow!("invalid Meow Alpha version identity"))?;
+            anyhow::ensure!(
+                actual.build.as_str().eq_ignore_ascii_case(sha),
+                "Meow Alpha binary version did not match the release commit"
+            );
+        }
+        _ => anyhow::bail!("unsupported Meow core version verification"),
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -763,6 +931,46 @@ mod tests {
         assert!(!dir.path().join("nested").exists());
     }
 
+    #[test]
+    fn tar_gz_selects_the_exact_meow_executable_instead_of_readme() {
+        let dir = TempDir::new().unwrap();
+        let archive_path = dir.path().join("meow.tar.gz");
+        let encoder = flate2::write::GzEncoder::new(
+            std::fs::File::create(&archive_path).unwrap(),
+            flate2::Compression::default(),
+        );
+        let mut archive = tar::Builder::new(encoder);
+        let mut readme = tar::Header::new_gnu();
+        readme.set_size(b"Meow setup instructions".len() as u64);
+        readme.set_mode(0o644);
+        readme.set_cksum();
+        archive
+            .append_data(
+                &mut readme,
+                "README-meow.md",
+                &b"Meow setup instructions"[..],
+            )
+            .unwrap();
+        let mut binary = tar::Header::new_gnu();
+        binary.set_size(b"meow executable".len() as u64);
+        binary.set_mode(0o755);
+        binary.set_cksum();
+        archive
+            .append_data(&mut binary, "release/meow", &b"meow executable"[..])
+            .unwrap();
+        archive.into_inner().unwrap().finish().unwrap();
+
+        let destination = dir.path().join("meow-alpha");
+        extract_core(
+            archive_path,
+            "meow-alpha-3c27aca-aarch64-apple-darwin.tar.gz",
+            Some("meow"),
+            destination.clone(),
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(destination).unwrap(), b"meow executable");
+    }
+
     fn write_tar_gz(path: &Path, files: &[(&str, &[u8])]) {
         let encoder = flate2::write::GzEncoder::new(
             std::fs::File::create(path).unwrap(),
@@ -777,5 +985,335 @@ mod tests {
             archive.append_data(&mut header, name, *contents).unwrap();
         }
         archive.into_inner().unwrap().finish().unwrap();
+    }
+
+    const MEOW_SKILLS: &[&str] = &["meow-cli"];
+
+    #[test]
+    fn companion_members_keep_the_archive_layout_without_its_top_directory() {
+        let executable = format!("meow-cli{}", std::env::consts::EXE_SUFFIX);
+        let member = |path: &str| companion_member(Path::new(path), MEOW_SKILLS);
+
+        assert_eq!(
+            member(&format!("meow-alpha-8793af9/{executable}")),
+            Some(PathBuf::from(&executable))
+        );
+        assert_eq!(
+            member("meow-alpha-8793af9/skills/meow-cli/SKILL.md"),
+            Some(PathBuf::from("skills/meow-cli/SKILL.md"))
+        );
+        assert_eq!(
+            member("meow-alpha-8793af9/skills/meow-cli/references/api.md"),
+            Some(PathBuf::from("skills/meow-cli/references/api.md"))
+        );
+        for other in [
+            "meow-alpha-8793af9/meow",
+            "meow-alpha-8793af9/README.md",
+            "meow-alpha-8793af9/skills/other/SKILL.md",
+            "meow-alpha-8793af9/skills/meow-cli",
+            "../skills/meow-cli/SKILL.md",
+        ] {
+            assert_eq!(member(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn staging_leaves_the_installed_companion_untouched() {
+        let dir = TempDir::new().unwrap();
+        let executable = format!("meow-cli{}", std::env::consts::EXE_SUFFIX);
+        let archive = dir.path().join("meow.tar.gz");
+        write_tar_gz(
+            &archive,
+            &[
+                ("meow-alpha/meow", b"meow executable"),
+                (&format!("meow-alpha/{executable}"), b"new meow-cli"),
+                ("meow-alpha/skills/meow-cli/SKILL.md", b"new skill"),
+            ],
+        );
+        let destination = dir.path().join("data/cores/meow-alpha");
+        std::fs::create_dir_all(destination.join("skills/meow-cli")).unwrap();
+        std::fs::write(destination.join("skills/meow-cli/SKILL.md"), "old skill").unwrap();
+
+        let companion = stage_companion(
+            &archive,
+            "meow-alpha-x.tar.gz",
+            MEOW_SKILLS,
+            destination.clone(),
+        )
+        .unwrap()
+        .expect("the archive ships meow-cli");
+
+        // The installer publishes it; until then the installed one stays.
+        assert_eq!(
+            std::fs::read(destination.join("skills/meow-cli/SKILL.md")).unwrap(),
+            b"old skill"
+        );
+        assert_eq!(companion.destination, destination);
+        let staged = companion.staged();
+        assert_eq!(
+            std::fs::read(staged.join(&executable)).unwrap(),
+            b"new meow-cli"
+        );
+        assert_eq!(
+            std::fs::read(staged.join("skills/meow-cli/SKILL.md")).unwrap(),
+            b"new skill"
+        );
+        assert!(!staged.join("meow").exists());
+        // Beside the destination, so that publishing it is a rename on one file system.
+        assert_eq!(companion.staging.path().parent(), destination.parent());
+        #[cfg(target_family = "unix")]
+        assert_eq!(
+            std::fs::metadata(staged.join(&executable))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o755
+        );
+        // Dropping it, as a failed core installation does, removes the staged files.
+        drop(companion);
+        assert_eq!(
+            std::fs::read_dir(dir.path().join("data/cores"))
+                .unwrap()
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn an_archive_without_the_skills_stages_nothing() {
+        let dir = TempDir::new().unwrap();
+        let archive = dir.path().join("meow.tar.gz");
+        write_tar_gz(&archive, &[("meow-v0.26.1/meow", b"meow executable")]);
+        let destination = dir.path().join("data/cores/meow");
+
+        let companion = stage_companion(
+            &archive,
+            "meow-v0.26.1.tar.gz",
+            MEOW_SKILLS,
+            destination.clone(),
+        )
+        .unwrap();
+
+        assert!(companion.is_none());
+        assert_eq!(
+            std::fs::read_dir(dir.path().join("data/cores"))
+                .unwrap()
+                .count(),
+            0
+        );
+    }
+
+    #[test]
+    fn a_companion_stages_from_a_zip_archive() {
+        let dir = TempDir::new().unwrap();
+        let executable = format!("meow-cli{}", std::env::consts::EXE_SUFFIX);
+        let archive_path = dir.path().join("meow.zip");
+        let mut archive = zip::ZipWriter::new(std::fs::File::create(&archive_path).unwrap());
+        archive
+            .add_directory(
+                "meow-alpha/skills/",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+        for (name, contents) in [
+            (format!("meow-alpha/{executable}"), "meow-cli"),
+            ("meow-alpha/skills/meow-cli/SKILL.md".to_owned(), "skill"),
+        ] {
+            archive
+                .start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            archive.write_all(contents.as_bytes()).unwrap();
+        }
+        archive.finish().unwrap();
+
+        let companion = stage_companion(
+            &archive_path,
+            "meow-alpha-x.zip",
+            MEOW_SKILLS,
+            dir.path().join("cores/meow-alpha"),
+        )
+        .unwrap()
+        .expect("the archive ships meow-cli");
+
+        let staged = companion.staged();
+        assert_eq!(
+            std::fs::read(staged.join(&executable)).unwrap(),
+            b"meow-cli"
+        );
+        assert_eq!(
+            std::fs::read(staged.join("skills/meow-cli/SKILL.md")).unwrap(),
+            b"skill"
+        );
+    }
+
+    #[test]
+    fn archives_are_checked_against_their_published_sha256() {
+        let dir = TempDir::new().unwrap();
+        let artifact = "meow-alpha-33ec533-x86_64-pc-windows-msvc.zip";
+        let archive = dir.path().join(artifact);
+        std::fs::write(&archive, b"meow archive").unwrap();
+        let digest = hex::encode(Sha256::digest(b"meow archive"));
+
+        // As Meow publishes it, and as `sha256sum` writes it in text mode.
+        verify_sha256(&archive, artifact, &format!("{digest} *{artifact}\n")).unwrap();
+        verify_sha256(&archive, artifact, &format!("{digest}  {artifact}")).unwrap();
+        verify_sha256(&archive, artifact, &digest.to_uppercase()).unwrap();
+
+        let tampered = hex::encode(Sha256::digest(b"another archive"));
+        let error = verify_sha256(&archive, artifact, &tampered).unwrap_err();
+        assert!(error.to_string().contains("does not match"), "{error}");
+        let error =
+            verify_sha256(&archive, artifact, &format!("{digest} *meow-v0.26.1.zip")).unwrap_err();
+        assert!(
+            error.to_string().contains("is for meow-v0.26.1.zip"),
+            "{error}"
+        );
+        verify_sha256(&archive, artifact, " \n").unwrap_err();
+    }
+
+    #[test]
+    fn meow_versions_are_verified_before_replacement() {
+        verify_meow_version(ClashCore::Meow, "v0.22.0", "meow version 0.22.0").unwrap();
+        verify_meow_version(
+            ClashCore::MeowAlpha,
+            "alpha-3c27aca",
+            "meow version 0.22.0-alpha+3c27aca",
+        )
+        .unwrap();
+        assert!(
+            verify_meow_version(
+                ClashCore::MeowAlpha,
+                "alpha-3c27aca",
+                "meow version 0.22.0-alpha+deadbee",
+            )
+            .is_err()
+        );
+        assert!(verify_meow_version(ClashCore::Meow, "v0.22.0", "not a version").is_err());
+    }
+
+    #[tokio::test]
+    async fn mihomo_alpha_version_is_read_from_the_rolling_release_through_the_mirror() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mirror = format!("http://{}/", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                let mut buffer = [0; 1024];
+                let read = socket.read(&mut buffer).await.unwrap();
+                assert_ne!(read, 0);
+                request.extend_from_slice(&buffer[..read]);
+            }
+            let body = "alpha-6780eee\n";
+            socket
+                .write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                    .as_bytes(),
+                )
+                .await
+                .unwrap();
+            String::from_utf8(request).unwrap()
+        });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+        let version = fetch_mihomo_alpha_version(&client, &mirror).await.unwrap();
+
+        assert_eq!(version, "alpha-6780eee");
+        assert!(server.await.unwrap().starts_with(
+            "GET /https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/version.txt HTTP/1.1"
+        ));
+    }
+
+    #[test]
+    fn meow_alpha_version_comes_from_this_platform_archive() {
+        let assets = [
+            "meow-alpha-3f485df-x86_64-pc-windows-msvc.zip.sha256",
+            "meow-alpha-3f485df-aarch64-pc-windows-msvc.zip",
+            "meow-alpha-3f485df-x86_64-pc-windows-msvc.zip",
+            "meow_0.26.1-alpha.202610241634.3f485df-1_x86_64.ipk",
+        ];
+
+        assert_eq!(
+            alpha_version_from_assets("meow-{}-x86_64-pc-windows-msvc.zip", assets.into_iter())
+                .as_deref(),
+            Some("alpha-3f485df")
+        );
+        assert_eq!(
+            alpha_version_from_assets("meow-{}-x86_64-apple-darwin.tar.gz", assets.into_iter()),
+            None
+        );
+        assert_eq!(
+            alpha_version_from_assets(
+                "meow-{}-x86_64-pc-windows-msvc.zip",
+                ["meow-alpha-nothex-x86_64-pc-windows-msvc.zip"].into_iter()
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn clash_rs_alpha_version_names_the_build_like_the_manifest() {
+        assert_eq!(
+            clash_rs_alpha_version("v0.10.10", "02b7ee8d6f4c1b2a3e5f60718293a4b5c6d7e8f9")
+                .as_deref(),
+            Some("0.10.10-alpha+sha.02b7ee8")
+        );
+        assert_eq!(clash_rs_alpha_version("v0.10.10", "02b7ee"), None);
+        assert_eq!(clash_rs_alpha_version("v0.10.10", "not-a-commit"), None);
+    }
+
+    #[test]
+    fn an_unreadable_rolling_release_keeps_the_manifest_version() {
+        let mut latest = ManifestVersionLatest {
+            mihomo_alpha: "alpha-91e85ee".into(),
+            meow_alpha: "alpha-1111111".into(),
+            clash_rs_alpha: "0.10.10-alpha+sha.2222222".into(),
+            ..Default::default()
+        };
+
+        apply_rolling_versions(
+            &mut latest,
+            Ok("alpha-6780eee".into()),
+            Err(anyhow::anyhow!("rate limited")),
+            Ok("0.10.10-alpha+sha.3333333".into()),
+        );
+
+        assert_eq!(latest.mihomo_alpha, "alpha-6780eee");
+        assert_eq!(latest.meow_alpha, "alpha-1111111");
+        assert_eq!(latest.clash_rs_alpha, "0.10.10-alpha+sha.3333333");
+    }
+
+    #[test]
+    fn meow_zip_selects_the_exact_executable_member() {
+        let dir = TempDir::new().unwrap();
+        let archive_path = dir.path().join("meow.zip");
+        let mut archive = zip::ZipWriter::new(std::fs::File::create(&archive_path).unwrap());
+        archive
+            .start_file(
+                "README-meow.exe.txt",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+        archive.write_all(b"documentation").unwrap();
+        archive
+            .start_file("release/meow.exe", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        archive.write_all(b"meow executable").unwrap();
+        archive.finish().unwrap();
+
+        let destination = dir.path().join("meow-alpha.exe");
+        extract_core(
+            archive_path,
+            "meow-alpha-3c27aca-x86_64-pc-windows-msvc.zip",
+            Some("meow.exe"),
+            destination.clone(),
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(destination).unwrap(), b"meow executable");
     }
 }
