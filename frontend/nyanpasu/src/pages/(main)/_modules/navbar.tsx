@@ -19,7 +19,6 @@ import { SidebarProvider } from '@nyanpasu/ui/slider-sidebar'
 import { m } from '@/paraglide/messages'
 import type { FileRoutesByTo } from '@/route-tree.gen'
 import { useClashProxies } from '@nyanpasu/query'
-import { cn } from '@nyanpasu/utils'
 import {
   Link,
   useMatchRoute,
@@ -62,6 +61,7 @@ function NavbarButton<
   return (
     <NavigationSidebarItem
       active={isActive}
+      collapsedVariant="label"
       icon={icon}
       renderLink={(content) => <Link {...linkProps}>{content}</Link>}
     >
@@ -104,8 +104,11 @@ const ProxiesNavbarButton = (): ReactElement => {
 
 export const DefaultNavbar = () => {
   return (
-    <SidebarProvider defaultOpen>
-      <NavigationSidebar>
+    <SidebarProvider defaultOpen={false}>
+      <NavigationSidebar
+        className="relative! inset-auto!"
+        width={{ open: 138, closed: 86 }}
+      >
         <ScrollArea type="hover" className="min-h-0 w-full flex-1">
           <NavigationSidebarContent className="pb-16">
             <NavbarButton to="/main/dashboard" icon={<DashboardRounded />}>

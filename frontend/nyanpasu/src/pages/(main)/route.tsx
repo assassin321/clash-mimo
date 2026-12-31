@@ -35,16 +35,13 @@ function RouteComponent() {
           data-slot="app-root"
           data-app-version={packageJson.version}
         >
-          {/* Header 横跨整个宽度 */}
+          {/* Header spans the full width, above the sidebar. */}
           <Header className="shrink-0" />
 
-          {/* 下方：左侧导航 + 右侧内容 */}
+          {/* Below the header: sidebar on the left, content on the right. */}
           <div className="flex min-h-0 flex-1" data-slot="app-content-container">
             <div
-              className={cn(
-                'flex min-h-0 shrink-0 flex-col',
-                'dark:bg-on-primary bg-primary-container',
-              )}
+              className="flex min-h-0 shrink-0 flex-col"
               data-slot="app-navbar"
             >
               <DefaultNavbar />

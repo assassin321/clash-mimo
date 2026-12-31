@@ -15,7 +15,7 @@ import { Button } from './button'
 import { Ripple, type RippleConfig } from './ripple'
 import { Sidebar, useSidebar } from './slider-sidebar'
 
-export const NAVIGATION_SIDEBAR_WIDTH = { open: 200, closed: 88 } as const
+export const NAVIGATION_SIDEBAR_WIDTH = { open: 180, closed: 80 } as const
 
 export const navigationSidebarVariants = cva(
   'bg-surface z-10 flex min-h-0 shrink-0 flex-col max-md:inset-y-0 max-md:left-0 md:relative',
@@ -56,14 +56,17 @@ const navigationSidebarIconVariants = cva(
 export function NavigationSidebar({
   className,
   transition,
+  width = NAVIGATION_SIDEBAR_WIDTH,
   ...props
-}: Omit<ComponentProps<typeof Sidebar>, 'width'>) {
+}: Omit<ComponentProps<typeof Sidebar>, 'width'> & {
+  width?: { open: number; closed: number }
+}) {
   const reducedMotion = useReducedMotion()
 
   return (
     <Sidebar
       className={cn(navigationSidebarVariants(), className)}
-      width={NAVIGATION_SIDEBAR_WIDTH}
+      width={width}
       transition={reducedMotion ? { type: 'tween', duration: 0 } : transition}
       data-slot="navigation-sidebar"
       {...props}
@@ -78,6 +81,12 @@ export type NavigationSidebarItemProps = Omit<
   active: boolean
   /** Hide the rail label for icon-only controls such as the sidebar toggle. */
   hideCollapsedLabel?: boolean
+  /**
+   * Collapsed appearance.
+   * - 'icon' (default): large centered icon with a small label beneath it.
+   * - 'label': label only, centered and enlarged; the icon is not rendered.
+   */
+  collapsedVariant?: 'icon' | 'label'
   children: ReactNode
   className?: string
   icon: ReactNode
@@ -92,6 +101,7 @@ export function NavigationSidebarItem({
   active,
   children,
   className,
+  collapsedVariant = 'icon',
   disabled,
   hideCollapsedLabel = false,
   icon,
@@ -111,6 +121,9 @@ export function NavigationSidebarItem({
   useEffect(() => {
     setRipples([])
   }, [open])
+
+  const labelOnly = collapsedVariant === 'label'
+  const showIcon = open || !labelOnly
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     const host = open ? event.currentTarget : iconRef.current
@@ -137,66 +150,73 @@ export function NavigationSidebarItem({
     onClick?.(event)
   }
 
+  const rippleLayer = (
+    <Ripple
+      ripples={ripples}
+      onClear={(key) =>
+        setRipples((current) =>
+          current.filter((ripple) => ripple.key !== key),
+        )
+      }
+    />
+  )
+
   const content = (
     <>
-      <motion.span
-        ref={iconRef}
-        className={cn(navigationSidebarIconVariants({ open }))}
-        data-slot="navigation-sidebar-icon"
-        aria-hidden
-        initial={false}
-        animate={{
-          x: open ? 16 : 8,
-          y: open ? 10 : 6,
-          width: open ? 24 : 56,
-          height: open ? 24 : 32,
-        }}
-        style={{ top: 0, left: 0 }}
-        transition={transition}
-      >
-        <span className="relative z-10 grid place-items-center [&>img]:size-6 [&>svg]:size-6">
-          {icon}
-        </span>
-        {!open && (
-          <Ripple
-            ripples={ripples}
-            onClear={(key) =>
-              setRipples((current) =>
-                current.filter((ripple) => ripple.key !== key),
-              )
-            }
-          />
-        )}
-      </motion.span>
-
-      <motion.span
-        className="absolute z-10 overflow-hidden text-center text-xs leading-5 font-medium text-ellipsis whitespace-nowrap"
-        data-slot="navigation-sidebar-label"
-        aria-hidden={hideCollapsedLabel && !open}
-        initial={false}
-        animate={{
-          x: open ? 52 : 0,
-          y: open ? 12 : 44,
-          width: open ? 116 : hideCollapsedLabel ? 0 : 72,
-          opacity: hideCollapsedLabel && !open ? 0 : 1,
-          fontSize: open ? 14 : 12,
-        }}
-        style={{ top: 0, left: 0, textAlign: open ? 'left' : 'center' }}
-        transition={transition}
-      >
-        {children}
-      </motion.span>
-
-      {open && (
-        <Ripple
-          ripples={ripples}
-          onClear={(key) =>
-            setRipples((current) =>
-              current.filter((ripple) => ripple.key !== key),
-            )
-          }
-        />
+      {showIcon && (
+        <motion.span
+          ref={iconRef}
+          className={cn(navigationSidebarIconVariants({ open }))}
+          data-slot="navigation-sidebar-icon"
+          aria-hidden
+          initial={false}
+          animate={{
+            x: open ? 16 : 8,
+            y: open ? 10 : 6,
+            width: open ? 24 : 56,
+            height: open ? 26 : 34,
+          }}
+          style={{ top: 0, left: 0 }}
+          transition={transition}
+        >
+          <span className="relative z-10 grid place-items-center [&>img]:size-6 [&>svg]:size-6">
+            {icon}
+          </span>
+          {!open && rippleLayer}
+        </motion.span>
       )}
+
+      {labelOnly && !open ? (
+        // Collapsed label-only mode: plain CSS centering, no width animation.
+        <span
+          className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden px-2 text-center text-[15px] leading-5 font-medium text-ellipsis whitespace-nowrap"
+          data-slot="navigation-sidebar-label"
+          aria-hidden={hideCollapsedLabel}
+          style={{ opacity: hideCollapsedLabel ? 0 : 1 }}
+        >
+          {children}
+        </span>
+      ) : (
+        <motion.span
+          className="absolute z-10 overflow-hidden text-center text-xs leading-5 font-medium text-ellipsis whitespace-nowrap"
+          data-slot="navigation-sidebar-label"
+          aria-hidden={hideCollapsedLabel && !open}
+          initial={false}
+          animate={{
+            x: open ? 54 : 0,
+            y: open ? 12 : 46,
+            width: open ? 118 : hideCollapsedLabel ? 0 : 74,
+            opacity: hideCollapsedLabel && !open ? 0 : 1,
+            fontSize: open ? 14 : 12,
+          }}
+          style={{ top: 0, left: 0, textAlign: open ? 'left' : 'center' }}
+          transition={transition}
+        >
+          {children}
+        </motion.span>
+      )}
+
+      {open && rippleLayer}
     </>
   )
 
@@ -206,6 +226,8 @@ export function NavigationSidebarItem({
       data-active={String(active)}
       className={cn(
         navigationSidebarItemVariants({ open }),
+        // Label-only collapsed rows don't need the tall icon-over-label height.
+        labelOnly && !open && 'h-11',
         hideCollapsedLabel && !open && 'h-11',
         className,
       )}
@@ -250,6 +272,7 @@ export function NavigationSidebarToggle({
   return (
     <NavigationSidebarItem
       active
+      collapsedVariant="label"
       hideCollapsedLabel
       icon={<MenuOpenRounded />}
       className={cn(navigationSidebarToggleVariants(), className)}
