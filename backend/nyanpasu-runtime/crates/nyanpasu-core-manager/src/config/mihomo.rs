@@ -220,10 +220,6 @@ pub(crate) fn classify(
     if process_spec_changed(current.spec, desired.spec) {
         return Ok(ConfigChange::Switch);
     }
-
-    if desired.spec.core.kind == CoreKind::Meow {
-        return Ok(super::meow::classify(current, desired));
-    }
     let source_diff = diff(current.source, desired.source);
     if desired.spec.core.kind != CoreKind::Mihomo {
         // Non-mihomo kinds degrade to Switch. An identical config is still a
@@ -583,9 +579,6 @@ mod tests {
     fn identical_config_is_noop_for_every_kind() {
         for kind in [
             CoreKind::Mihomo,
-            CoreKind::ClashRust,
-            CoreKind::ClashPremium,
-            CoreKind::Meow,
         ] {
             let spec = spec(kind, "core");
             assert!(
@@ -608,94 +601,6 @@ mod tests {
                 "{kind:?} should noop on an identical config"
             );
         }
-    }
-
-    #[test]
-    fn meow_patches_only_enable_and_checks_both_documents_and_process_spec() {
-        let spec = spec(CoreKind::Meow, "meow");
-        let old = mapping(
-            "tun: {enable: true, auto-route: {enable: true}, inet4-address: '192.0.2.1/30'}",
-        );
-        let new = mapping(
-            "tun: {enable: false, auto-route: {enable: true}, inet4-address: '192.0.2.1/30'}",
-        );
-        let classify_meow = |source: &Mapping, effective: &Mapping, desired_spec: &InstanceSpec| {
-            classify(
-                ConfigClassificationView {
-                    source: &old,
-                    effective: &old,
-                    spec: &spec,
-                },
-                ConfigClassificationView {
-                    source,
-                    effective,
-                    spec: desired_spec,
-                },
-            )
-            .unwrap()
-        };
-        let ConfigChange::Patch { patch, .. } = classify_meow(&new, &new, &spec) else {
-            panic!("expected Meow enable patch");
-        };
-        assert_eq!(
-            serde_json::to_value(patch).unwrap(),
-            serde_json::json!({"tun": {"enable": false}})
-        );
-        for yaml in [
-            "tun: {auto-route: {enable: true}, inet4-address: '192.0.2.1/30'}",
-            "tun: {enable: null}",
-            "tun: {enable: 'false'}",
-            "tun: {enable: false, mtu: 1500}",
-            "tun: {enable: false}\ndns: {enable: true}",
-            "tun: {enable: false}\nunknown: true",
-        ] {
-            let invalid = mapping(yaml);
-            assert!(
-                matches!(classify_meow(&invalid, &new, &spec), ConfigChange::Switch),
-                "source {yaml}"
-            );
-            assert!(
-                matches!(classify_meow(&new, &invalid, &spec), ConfigChange::Switch),
-                "effective {yaml}"
-            );
-        }
-        let mut other = spec.clone();
-        other.core.binary_path = "other-meow".into();
-        assert!(matches!(
-            classify_meow(&new, &new, &other),
-            ConfigChange::Switch
-        ));
-        assert!(matches!(
-            classify_meow(
-                &old,
-                &mapping("tun: {enable: true}\nexternal-controller: new"),
-                &spec
-            ),
-            ConfigChange::Switch
-        ));
-    }
-
-    #[test]
-    fn non_mihomo_noop_requires_unchanged_effective_config() {
-        // Same source, but capability resolution rewrote the controller:
-        // the derived config changed, so this must restart, not noop.
-        let spec = spec(CoreKind::ClashRust, "clash-rs");
-        assert!(matches!(
-            classify(
-                ConfigClassificationView {
-                    source: &mapping("mixed-port: 7890"),
-                    effective: &mapping("external-controller: 127.0.0.1:9090"),
-                    spec: &spec,
-                },
-                ConfigClassificationView {
-                    source: &mapping("mixed-port: 7890"),
-                    effective: &mapping("external-controller-pipe: /tmp/core-1.sock"),
-                    spec: &spec,
-                },
-            )
-            .unwrap(),
-            ConfigChange::Switch
-        ));
     }
 
     #[test]

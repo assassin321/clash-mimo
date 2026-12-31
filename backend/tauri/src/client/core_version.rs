@@ -57,36 +57,13 @@ mod tests {
     #[test]
     fn reads_versions_without_mistaking_banner_words_for_versions() {
         for (core, banner, expected) in [
-            (ClashCore::Meow, "meow version 0.22.0\n", "0.22.0"),
-            (
-                ClashCore::Meow,
-                "meow 0.22.0-alpha+3c27aca",
-                "0.22.0-alpha+3c27aca",
-            ),
-            (
-                ClashCore::ClashRsAlpha,
-                "clash-rs 0.10.8-alpha+sha.0cf7ed5",
-                "0.10.8-alpha+sha.0cf7ed5",
-            ),
             (
                 ClashCore::Mihomo,
                 "Mihomo Meta v1.19.32 darwin arm64",
                 "v1.19.32",
             ),
-            (
-                ClashCore::MihomoAlpha,
-                "Mihomo Meta alpha-9f053c4",
-                "alpha-9f053c4",
-            ),
-            (
-                ClashCore::ClashPremium,
-                "Clash n2023-09-05-gdcc8d87",
-                "n2023-09-05-gdcc8d87",
-            ),
         ] {
             assert_eq!(parse_version(core, banner).unwrap(), expected);
         }
-        assert!(parse_version(ClashCore::Meow, "version not available").is_err());
-        assert!(parse_version(ClashCore::Meow, "").is_err());
     }
 }

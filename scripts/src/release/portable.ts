@@ -26,14 +26,8 @@ export async function createPortableArchive(
     mainEntryPath = path.join(buildDir, "clash-mimo.exe");
   }
   zip.addLocalFile(mainEntryPath);
-  zip.addLocalFile(path.join(buildDir, "clash.exe"));
   zip.addLocalFile(path.join(buildDir, "mihomo.exe"));
-  zip.addLocalFile(path.join(buildDir, "mihomo-alpha.exe"));
   zip.addLocalFile(path.join(buildDir, "mimo-service.exe"));
-  zip.addLocalFile(path.join(buildDir, "clash-rs.exe"));
-  zip.addLocalFile(path.join(buildDir, "clash-rs-alpha.exe"));  
-  zip.addLocalFile(path.join(buildDir, "meow.exe"));
-  zip.addLocalFile(path.join(buildDir, "meow-alpha.exe"));
   zip.addLocalFolder(path.join(buildDir, "resources"), "resources");
 
   if (variant === "fixed-webview") {

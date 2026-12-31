@@ -22,20 +22,8 @@ use strum::{AsRefStr, Display, EnumString, IntoStaticStr};
 )]
 #[strum(serialize_all = "kebab-case")]
 pub enum ClashCore {
-    #[serde(rename = "clash", alias = "clash-premium")]
-    ClashPremium = 0b0001,
-    #[serde(rename = "clash-rs")]
-    ClashRs,
     #[serde(rename = "mihomo", alias = "clash-meta")]
     Mihomo,
-    #[serde(rename = "mihomo-alpha")]
-    MihomoAlpha,
-    #[serde(rename = "clash-rs-alpha")]
-    ClashRsAlpha,
-    #[serde(rename = "meow")]
-    Meow,
-    #[serde(rename = "meow-alpha")]
-    MeowAlpha,
 }
 
 impl ClashCore {
@@ -43,13 +31,7 @@ impl ClashCore {
     /// Differs from `Display`, which renders `ClashPremium` as `clash-premium`.
     pub fn binary_name(&self) -> &'static str {
         match self {
-            ClashCore::ClashPremium => "clash",
-            ClashCore::ClashRs => "clash-rs",
             ClashCore::Mihomo => "mihomo",
-            ClashCore::MihomoAlpha => "mihomo-alpha",
-            ClashCore::ClashRsAlpha => "clash-rs-alpha",
-            ClashCore::Meow => "meow",
-            ClashCore::MeowAlpha => "meow-alpha",
         }
     }
 
@@ -57,12 +39,7 @@ impl ClashCore {
     /// drives the executable of the same name, two directories above its folder.
     pub fn agent_skills(&self) -> &'static [&'static str] {
         match self {
-            ClashCore::Meow | ClashCore::MeowAlpha => &["meow-cli"],
-            ClashCore::ClashPremium
-            | ClashCore::ClashRs
-            | ClashCore::Mihomo
-            | ClashCore::MihomoAlpha
-            | ClashCore::ClashRsAlpha => &[],
+          ClashCore::Mihomo => &[],
         }
     }
 }
@@ -70,7 +47,7 @@ impl ClashCore {
 impl Default for ClashCore {
     fn default() -> Self {
         match cfg!(feature = "default-meta") {
-            false => Self::ClashPremium,
+            false => Self::Mihomo,
             true => Self::Mihomo,
         }
     }
@@ -79,27 +56,9 @@ impl Default for ClashCore {
 impl From<&ClashCore> for nyanpasu_utils::core::CoreType {
     fn from(core: &ClashCore) -> Self {
         match core {
-            ClashCore::ClashPremium => nyanpasu_utils::core::CoreType::Clash(
-                nyanpasu_utils::core::ClashCoreType::ClashPremium,
-            ),
-            ClashCore::ClashRs => nyanpasu_utils::core::CoreType::Clash(
-                nyanpasu_utils::core::ClashCoreType::ClashRust,
-            ),
             ClashCore::Mihomo => {
                 nyanpasu_utils::core::CoreType::Clash(nyanpasu_utils::core::ClashCoreType::Mihomo)
-            }
-            ClashCore::MihomoAlpha => nyanpasu_utils::core::CoreType::Clash(
-                nyanpasu_utils::core::ClashCoreType::MihomoAlpha,
-            ),
-            ClashCore::ClashRsAlpha => nyanpasu_utils::core::CoreType::Clash(
-                nyanpasu_utils::core::ClashCoreType::ClashRustAlpha,
-            ),
-            ClashCore::Meow => {
-                nyanpasu_utils::core::CoreType::Clash(nyanpasu_utils::core::ClashCoreType::Meow)
-            }
-            ClashCore::MeowAlpha => nyanpasu_utils::core::CoreType::Clash(
-                nyanpasu_utils::core::ClashCoreType::MeowAlpha,
-            ),
+            },
         }
     }
 }
@@ -114,13 +73,7 @@ impl TryFrom<&nyanpasu_utils::core::CoreType> for ClashCore {
     fn try_from(core: &nyanpasu_utils::core::CoreType) -> Result<Self, Self::Error> {
         match core {
             nyanpasu_utils::core::CoreType::Clash(clash) => match clash {
-                nyanpasu_utils::core::ClashCoreType::ClashPremium => Ok(ClashCore::ClashPremium),
-                nyanpasu_utils::core::ClashCoreType::ClashRust => Ok(ClashCore::ClashRs),
-                nyanpasu_utils::core::ClashCoreType::ClashRustAlpha => Ok(ClashCore::ClashRsAlpha),
                 nyanpasu_utils::core::ClashCoreType::Mihomo => Ok(ClashCore::Mihomo),
-                nyanpasu_utils::core::ClashCoreType::MihomoAlpha => Ok(ClashCore::MihomoAlpha),
-                nyanpasu_utils::core::ClashCoreType::Meow => Ok(ClashCore::Meow),
-                nyanpasu_utils::core::ClashCoreType::MeowAlpha => Ok(ClashCore::MeowAlpha),
             },
             _ => Err(UnsupportedCoreTypeError(core.clone())),
         }
@@ -136,28 +89,11 @@ mod tests {
     #[test]
     fn binary_name_is_the_sidecar_name_of_every_core() {
         let cases = [
-            (ClashCore::ClashPremium, "clash"),
-            (ClashCore::ClashRs, "clash-rs"),
-            (ClashCore::Mihomo, "mihomo"),
-            (ClashCore::MihomoAlpha, "mihomo-alpha"),
-            (ClashCore::ClashRsAlpha, "clash-rs-alpha"),
-            (ClashCore::Meow, "meow"),
-            (ClashCore::MeowAlpha, "meow-alpha"),
+           (ClashCore::Mihomo, "mihomo"),
         ];
         assert_eq!(cases.len(), enumflags2::BitFlags::<ClashCore>::all().len());
         for (core, name) in cases {
             assert_eq!(core.binary_name(), name, "{core:?}");
         }
-    }
-
-    #[test]
-    fn meow_alpha_keeps_its_runtime_wire_identity() {
-        let core = ClashCore::MeowAlpha;
-        let runtime_type = nyanpasu_utils::core::CoreType::from(&core);
-        assert_eq!(
-            runtime_type,
-            nyanpasu_utils::core::CoreType::Clash(nyanpasu_utils::core::ClashCoreType::MeowAlpha)
-        );
-        assert_eq!(ClashCore::try_from(&runtime_type).unwrap(), core);
     }
 }

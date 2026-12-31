@@ -20,21 +20,12 @@ pub enum CoreKind {
 pub enum ClashCoreKind {
     #[serde(rename = "mihomo")]
     Mihomo,
-    #[serde(rename = "clash-rs")]
-    ClashRust,
-    #[serde(rename = "clash")]
-    ClashPremium,
-    #[serde(rename = "meow")]
-    Meow,
 }
 
 impl AsRef<str> for ClashCoreKind {
     fn as_ref(&self) -> &str {
         match self {
             ClashCoreKind::Mihomo => "mihomo",
-            ClashCoreKind::ClashRust => "clash-rs",
-            ClashCoreKind::ClashPremium => "clash",
-            ClashCoreKind::Meow => "meow",
         }
     }
 }
@@ -51,18 +42,6 @@ impl std::fmt::Display for ClashCoreKind {
 pub enum ClashCoreResourceVariant {
     #[serde(rename = "mihomo")]
     Mihomo,
-    #[serde(rename = "mihomo-alpha")]
-    MihomoAlpha,
-    #[serde(rename = "clash-rs")]
-    ClashRust,
-    #[serde(rename = "clash-rs-alpha")]
-    ClashRustAlpha,
-    #[serde(rename = "clash")]
-    ClashPremium,
-    #[serde(rename = "meow")]
-    Meow,
-    #[serde(rename = "meow-alpha")]
-    MeowAlpha,
 }
 
 impl ClashCoreResourceVariant {
@@ -71,20 +50,6 @@ impl ClashCoreResourceVariant {
         use std::env::consts::*;
         match self {
             ClashCoreResourceVariant::Mihomo => concat!("mihomo", EXE_SUFFIX),
-            ClashCoreResourceVariant::MihomoAlpha => {
-                concat!("mihomo-alpha", EXE_SUFFIX)
-            }
-            ClashCoreResourceVariant::ClashRust => {
-                concat!("clash-rs", EXE_SUFFIX)
-            }
-            ClashCoreResourceVariant::ClashRustAlpha => {
-                concat!("clash-rs-alpha", EXE_SUFFIX)
-            }
-            ClashCoreResourceVariant::ClashPremium => {
-                concat!("clash", EXE_SUFFIX)
-            }
-            ClashCoreResourceVariant::Meow => concat!("meow", EXE_SUFFIX),
-            ClashCoreResourceVariant::MeowAlpha => concat!("meow-alpha", EXE_SUFFIX),
         }
     }
 }

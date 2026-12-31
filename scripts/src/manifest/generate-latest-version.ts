@@ -3,13 +3,7 @@ import { ensureDir } from "jsr:@std/fs";
 import * as path from "jsr:@std/path";
 import {
   type ArchMapping,
-  resolveClashPremium,
-  resolveClashRs,
-  resolveClashRsAlpha,
-  resolveMeow,
-  resolveMeowAlpha,
   resolveMihomo,
-  resolveMihomoAlpha,
 } from "./manifest.ts";
 import { colorize, consola } from "../shared/logger.ts";
 
@@ -22,13 +16,7 @@ const MANIFEST_VERSION = 1;
 // === Types ===
 
 type SupportedCore =
-  | "mihomo"
-  | "mihomo_alpha"
-  | "clash_rs"
-  | "clash_rs_alpha"
-  | "clash_premium"
-  | "meow"
-  | "meow_alpha";
+  | "mihomo";
 
 interface ManifestVersion {
   manifest_version: number;
@@ -42,11 +30,6 @@ interface ManifestVersion {
 const resolvers = [
   resolveMihomo,
   resolveMihomoAlpha,
-  resolveClashRs,
-  resolveClashPremium,
-  resolveClashRsAlpha,
-  resolveMeow,
-  resolveMeowAlpha,
 ];
 
 consola.start(colorize`{cyan Resolving} latest versions`);

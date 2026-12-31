@@ -41,19 +41,13 @@
     ],
     "resources": ["resources"],
     "externalBin": [
-      "sidecar/clash",
       "sidecar/mihomo",
-      "sidecar/mihomo-alpha",
-      "sidecar/clash-rs",
-      "sidecar/clash-rs-alpha",
-      "sidecar/meow",
-      "sidecar/meow-alpha",
       "sidecar/mimo-service"
     ],
     "copyright": "Copyright © 2026 assassin321",
     "category": "DeveloperTool",
-    "shortDescription": "Clash Mimo! (∠・ω< )⌒☆",
-    "longDescription": "Clash Mimo! (∠・ω< )⌒☆",
+    "shortDescription": "Clash Meta For Windows",
+    "longDescription": "Clash Meta For Windows",
     "macOS": {
       "frameworks": [],
       "minimumSystemVersion": "12.6",

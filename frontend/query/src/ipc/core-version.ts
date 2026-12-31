@@ -1,11 +1,5 @@
 import { gt, parse, valid } from 'semver'
 
-const rollingCoreNames = new Set([
-  'mihomo-alpha',
-  'clash-rs-alpha',
-  'meow-alpha',
-])
-
 const parseVersion = (raw?: string) => {
   if (!raw || raw === 'N/A') return undefined
   const normalized = raw.startsWith('v') ? raw.slice(1) : raw

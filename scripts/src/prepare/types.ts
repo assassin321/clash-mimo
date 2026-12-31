@@ -26,21 +26,9 @@ export interface VersionManifest {
   manifest_version: number;
   latest: {
     mihomo: string;
-    mihomo_alpha: string;
-    clash_rs: string;
-    clash_premium: string;
-    clash_rs_alpha: string;
-    meow: string;
-    meow_alpha: string;
   };
   arch_template: {
     mihomo: ArchMapping;
-    mihomo_alpha: ArchMapping;
-    clash_rs: ArchMapping;
-    clash_premium: ArchMapping;
-    clash_rs_alpha: ArchMapping;
-    meow: ArchMapping;
-    meow_alpha: ArchMapping;
   };
   updated_at: string;
 }

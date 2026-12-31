@@ -68,9 +68,6 @@ pub struct RuntimeBuildInput {
 
 const MIHOMO_FAMILY: &[ClashCore] = &[
     ClashCore::Mihomo,
-    ClashCore::MihomoAlpha,
-    ClashCore::Meow,
-    ClashCore::MeowAlpha,
 ];
 // Legacy quirk preserved (chain.rs:174): clash_rs_comp never gated in ClashRsAlpha.
 const CLASH_RS_ONLY: &[ClashCore] = &[ClashCore::ClashRs];
@@ -92,12 +89,6 @@ pub fn builtin_transforms_for(core: ClashCore) -> Vec<BuiltinTransform> {
             ScriptRuntime::JavaScript,
             include_str!("./builtin/meta_guard.js"),
         ),
-        (
-            CLASH_RS_ONLY,
-            "clash_rs_comp",
-            ScriptRuntime::Lua,
-            include_str!("./builtin/clash_rs_comp.lua"),
-        ),
     ];
     table
         .into_iter()
@@ -108,35 +99,6 @@ pub fn builtin_transforms_for(core: ClashCore) -> Vec<BuiltinTransform> {
             source: source.to_string(),
         })
         .collect()
-}
-
-/// Only `ClashRs` (not Alpha) takes the ClashRs branch, a legacy quirk
-/// (enhance/tun.rs:47). The stack and its options follow the core's config
-/// features.
-pub fn derive_tun_flavor(core: ClashCore, selected: SelectedTunStack<'_>) -> TunFlavor {
-    if core == ClashCore::ClashRs {
-        return TunFlavor::ClashRs;
-    }
-    let features = core.config_features().tun;
-    let stack = match features.stack {
-        FieldSupport::Ignored => TunStackWrite::Omitted,
-        support if support.supports(&selected.stack()) => TunStackWrite::Selected(selected.stack()),
-        FieldSupport::Values(_) => TunStackWrite::Downgraded {
-            selected: selected.stack(),
-            written: TunFeatures::FALLBACK_STACK,
-        },
-    };
-    // A downgraded stack drops the options of the stack that was selected.
-    let congestion_controller = match (stack, selected) {
-        (TunStackWrite::Selected(_), SelectedTunStack::Mips(mips)) => mips
-            .congestion_controller
-            .filter(|controller| features.congestion_controller.supports(controller)),
-        _ => None,
-    };
-    TunFlavor::Standard {
-        stack,
-        congestion_controller,
-    }
 }
 
 pub struct RuntimeBuilder;
@@ -286,15 +248,6 @@ mod tests {
             names(ClashCore::Mihomo),
             vec!["verge_hy_alpn", "verge_meta_guard"]
         );
-        assert_eq!(names(ClashCore::ClashRs), vec!["clash_rs_comp"]);
-        // legacy 怪癖忠实移植:Alpha 不吃 clash_rs_comp(chain.rs:174)
-        assert!(names(ClashCore::ClashRsAlpha).is_empty());
-        assert!(names(ClashCore::ClashPremium).is_empty());
-        // meow-rs is mihomo-compatible, so it gets the same transforms as mihomo
-        assert_eq!(
-            names(ClashCore::Meow),
-            vec!["verge_hy_alpn", "verge_meta_guard"]
-        );
     }
 
     /// Serves one profile file whatever path is asked for.
@@ -348,23 +301,6 @@ mod tests {
             congestion_controller,
         };
         assert_eq!(
-            derive_tun_flavor(ClashCore::ClashRs, SelectedTunStack::Mixed),
-            TunFlavor::ClashRs
-        );
-        // Alpha keeps the Standard branch (tun.rs:47 legacy quirk), without a
-        // stack it does not read.
-        for core in [
-            ClashCore::ClashRsAlpha,
-            ClashCore::Meow,
-            ClashCore::MeowAlpha,
-        ] {
-            assert_eq!(
-                derive_tun_flavor(core, SelectedTunStack::Mixed),
-                standard(TunStackWrite::Omitted, None),
-                "{core}"
-            );
-        }
-        assert_eq!(
             derive_tun_flavor(ClashCore::Mihomo, SelectedTunStack::System),
             standard(TunStackWrite::Selected(TunStack::System), None)
         );
@@ -372,33 +308,6 @@ mod tests {
         let mips = MipsConfig {
             congestion_controller: Some(TunCongestionController::Bbr),
         };
-        assert_eq!(
-            derive_tun_flavor(ClashCore::MihomoAlpha, SelectedTunStack::Mips(&mips)),
-            standard(
-                TunStackWrite::Selected(TunStack::Mips),
-                Some(TunCongestionController::Bbr)
-            )
-        );
-        assert_eq!(
-            derive_tun_flavor(ClashCore::ClashPremium, SelectedTunStack::Mips(&mips)),
-            standard(
-                TunStackWrite::Downgraded {
-                    selected: TunStack::Mips,
-                    written: TunStack::Gvisor,
-                },
-                None
-            )
-        );
-        assert_eq!(
-            derive_tun_flavor(ClashCore::ClashPremium, SelectedTunStack::Mixed),
-            standard(
-                TunStackWrite::Downgraded {
-                    selected: TunStack::Mixed,
-                    written: TunStack::Gvisor,
-                },
-                None
-            )
-        );
     }
 
     #[test]
@@ -421,54 +330,6 @@ mod tests {
     }
 
     #[test]
-    fn a_profile_stack_the_core_rejects_fails_the_build_while_tun_is_off() {
-        let input = profile_input(ClashCore::ClashPremium);
-        let error = RuntimeBuilder::build(
-            &input,
-            &OneFile(
-                "tun: { enable: false, stack: Mixed }
-",
-            ),
-            &EchoRunner,
-        )
-        .unwrap_err();
-        assert_eq!(
-            serde_json::to_value(&error).unwrap(),
-            serde_json::json!({
-                "kind": "unsupported_config_values",
-                "values": [{ "path": "tun.stack", "value": "Mixed", "supported": ["system", "gvisor"] }],
-            })
-        );
-    }
-
-    #[test]
-    fn the_selected_stack_overrides_the_profile_stack_while_tun_is_on() {
-        let mut input = profile_input(ClashCore::ClashPremium);
-        input.clash.enable_tun_mode = true;
-        input.clash.tun_stack = TunStack::Mixed;
-        let artifact = RuntimeBuilder::build(
-            &input,
-            &OneFile(
-                "tun: { stack: mixed }
-",
-            ),
-            &EchoRunner,
-        )
-        .unwrap();
-        assert_eq!(
-            artifact.final_config.to_json()["tun"]["stack"],
-            serde_json::json!("gvisor")
-        );
-        let warnings: Vec<_> = artifact
-            .step_logs
-            .iter()
-            .flat_map(|log| &log.entries)
-            .filter(|entry| entry.level == StepLogLevel::Warn)
-            .collect();
-        assert_eq!(warnings.len(), 1, "{warnings:?}");
-    }
-
-    #[test]
     fn bare_build_produces_artifact_with_guarded_ports() {
         let mut input = base_input(); // current = None → Bare
         input.app.enable_builtin_enhanced = false; // EchoRunner 下 builtin 无意义
@@ -488,7 +349,6 @@ mod tests {
             for enabled in [false, true] {
                 let mut input = base_input();
                 input.app.enable_builtin_enhanced = false;
-                input.app.core = ClashCore::Meow;
                 input.clash.enable_tun_mode = enabled;
                 input.clash.tun.auto_route = auto_route;
                 let config = RuntimeBuilder::build(&input, &EmptyContent, &EchoRunner)

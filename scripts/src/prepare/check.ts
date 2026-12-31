@@ -136,62 +136,10 @@ async function main(args = parseArgs(Deno.args, {
   };
   const tasks: Task[] = [
     {
-      name: "clash",
-      version: versionManifest.latest.clash_premium,
-      func: (onProgress) =>
-        resolveSidecar(resourceContext, binary.clash(), { force, onProgress }),
-      retry: 5,
-    },
-    {
       name: "mihomo",
       version: versionManifest.latest.mihomo,
       func: (onProgress) =>
         resolveSidecar(resourceContext, binary.mihomo(), { force, onProgress }),
-      retry: 5,
-    },
-    {
-      name: "mihomo-alpha",
-      func: (onProgress) =>
-        resolveSidecar(resourceContext, binary.mihomoAlpha(), {
-          force,
-          onProgress,
-        }),
-      retry: 5,
-    },
-    {
-      name: "clash-rs",
-      version: versionManifest.latest.clash_rs,
-      func: (onProgress) =>
-        resolveSidecar(resourceContext, binary.clashRs(), {
-          force,
-          onProgress,
-        }),
-      retry: 5,
-    },
-    {
-      name: "clash-rs-alpha",
-      func: (onProgress) =>
-        resolveSidecar(resourceContext, binary.clashRsAlpha(), {
-          force,
-          onProgress,
-        }),
-      retry: 5,
-    },
-    {
-      name: "meow",
-      version: versionManifest.latest.meow,
-      func: (onProgress) =>
-        resolveSidecar(resourceContext, binary.meow(), { force, onProgress }),
-      retry: 5,
-    },
-    {
-      name: "meow-alpha",
-      version: versionManifest.latest.meow_alpha,
-      func: (onProgress) =>
-        resolveSidecar(resourceContext, binary.meowAlpha(), {
-          force,
-          onProgress,
-        }),
       retry: 5,
     },
     {

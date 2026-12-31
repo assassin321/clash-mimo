@@ -7,7 +7,6 @@
 
 mod clash;
 mod diff;
-mod meow;
 pub(crate) mod mihomo;
 pub mod runtime_store;
 

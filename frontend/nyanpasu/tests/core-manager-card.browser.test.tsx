@@ -15,13 +15,7 @@ const state = vi.hoisted(() => ({
     mihomo: {
       name: 'Mihomo',
       currentVersion: 'N/A',
-      latestVersion: 'v1.19.32',
-      versionReadError: true,
-    },
-    'meow-alpha': {
-      name: 'Meow Alpha',
-      currentVersion: 'N/A',
-      latestVersion: 'alpha-3c27aca',
+      latestVersion: 'v1.19.36',
       versionReadError: true,
     },
   },
@@ -107,12 +101,6 @@ test('equal versions do not add update actions to either core card entry', async
       latestVersion: '0.22.0',
       versionReadError: false,
     },
-    'meow-alpha': {
-      name: 'Meow Alpha',
-      currentVersion: '0.22.0-alpha+3c27aca',
-      latestVersion: 'alpha-3c27aca',
-      versionReadError: false,
-    },
   }
   const view = await render(
     <TooltipProvider>
@@ -138,13 +126,7 @@ test('a pending core operation disables every core action until it settles', asy
     mihomo: {
       name: 'Mihomo',
       currentVersion: 'N/A',
-      latestVersion: 'v1.19.32',
-      versionReadError: true,
-    },
-    'meow-alpha': {
-      name: 'Meow Alpha',
-      currentVersion: 'N/A',
-      latestVersion: 'alpha-3c27aca',
+      latestVersion: 'v1.19.36',
       versionReadError: true,
     },
   }

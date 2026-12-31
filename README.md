@@ -21,8 +21,8 @@ traffic goes through a customizable Material You interface.
 
 ## Features
 
-- **Multiple proxy cores.** Manage Mihomo, Clash Rust, Meow, and Clash Premium,
-  with separate stable and Alpha choices for Mihomo, Clash Rust, and Meow.
+- **Multiple proxy cores.** Manage Mihomo
+  with separate stable and Alpha choices for Mihomo.
 - **Profile management.** Organize local profiles and subscriptions.
 - **Configuration enhancement.** Merge and transform profiles with YAML,
   JavaScript, and Lua.
@@ -95,10 +95,7 @@ Clash Mimo builds on the work of the open-source community, including:
   [Clash Verge](https://github.com/zzzgydi/clash-verge) and
   [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev), for the
   project's foundations, inspiration, and fixes.
-- [Clash](https://github.com/Dreamacro/clash),
-  [Mihomo](https://github.com/MetaCubeX/mihomo),
-  [Clash Rust](https://github.com/ibigbug/clash-rs), and
-  [Meow](https://github.com/meow-rs/meow-rs), for their proxy cores.
+- [Mihomo](https://github.com/MetaCubeX/mihomo) proxy cores.
 - [Clash for Windows](https://github.com/Fndroid/clash_for_windows_pkg), for
   inspiration.
 - [Tauri](https://github.com/tauri-apps/tauri),

@@ -629,11 +629,7 @@ fn app_core_kind_to_type(
 ) -> Result<nyanpasu_utils::core::CoreType, CoreError> {
     use nyanpasu_utils::core::{ClashCoreType, CoreType};
     match kind {
-        nyanpasu_core_manager::CoreKind::Mihomo => Ok(CoreType::Clash(ClashCoreType::Mihomo)),
-        nyanpasu_core_manager::CoreKind::ClashRust => Ok(CoreType::Clash(ClashCoreType::ClashRust)),
-        nyanpasu_core_manager::CoreKind::ClashPremium => {
-            Ok(CoreType::Clash(ClashCoreType::ClashPremium))
-        }
+        nyanpasu_core_manager::CoreKind::Mihomo => Ok(CoreType::Clash(ClashCoreType::Mihomo)),        
         other => Err(CoreError::new(
             CoreErrorKind::Internal,
             format!("core kind {other:?} has no wire core type"),
@@ -660,11 +656,6 @@ pub(crate) fn wire_core_type_to_kind(
         CoreType::Clash(ClashCoreType::Mihomo | ClashCoreType::MihomoAlpha) => {
             Some(CoreKind::Mihomo)
         }
-        CoreType::Clash(ClashCoreType::ClashRust | ClashCoreType::ClashRustAlpha) => {
-            Some(CoreKind::ClashRust)
-        }
-        CoreType::Clash(ClashCoreType::ClashPremium) => Some(CoreKind::ClashPremium),
-        CoreType::Clash(ClashCoreType::Meow | ClashCoreType::MeowAlpha) => Some(CoreKind::Meow),
         CoreType::SingBox => None,
     }
 }

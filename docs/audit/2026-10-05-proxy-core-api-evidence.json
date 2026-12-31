@@ -6,21 +6,6 @@
   "scratch": "G:\\Programs\\output\\proxy-core-audit-20261005-32ba416d",
   "source_repositories": [
     {
-      "operation": "clone",
-      "commit": "0cf7ed5f6a99a6ea6d62afd9188963657f796d4c",
-      "branch": "master",
-      "path": "G:\\Programs\\Rust\\clash-rs",
-      "name": "clash-rs"
-    },
-    {
-      "commit": "3c27aca92d64c7194c6b590e529da46465fbb7eb",
-      "branch": "main",
-      "before": "7b20befaf6fe578ddc55ea774071c423ea18ba80",
-      "name": "meow-rs",
-      "operation": "fetch tags and fast-forward",
-      "path": "G:\\Programs\\Rust\\meow-rs"
-    },
-    {
       "commit": "88dcbf7f1614a67c3b36b848ee3592dfa92ada36",
       "branch": "Meta",
       "name": "mihomo",
